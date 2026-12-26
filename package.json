@@ -15,6 +15,7 @@
     "test": "turbo run test",
     "test:rust": "cargo test --workspace",
     "build:rust": "cargo build --workspace",
+    "package:win": "pnpm --filter @brexcode/desktop package:win",
     "check:prereqs": "node scripts/check-prereqs.mjs",
     "codeoss:brand": "node scripts/apply-branding.mjs"
   },

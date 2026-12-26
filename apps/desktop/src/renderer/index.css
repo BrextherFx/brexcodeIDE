@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@source "../../../../packages/ui-components/src";
+
+:root {
+  color-scheme: dark;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  background: #0b0f17;
+  color: #e4e4e7;
+  font-family: Inter, "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+}
