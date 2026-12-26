@@ -121,4 +121,89 @@ describe('ModelManager & local/cloud providers', () => {
     expect(gemRes.content).toBe('Gemini ');
     expect(gemRes.toolCalls).toEqual([{ id: 'gemini_call_1', name: 'search_code', arguments: { query: 'auth' } }]);
   });
+
+  it('retries transient 429 failures, tests connections, and falls back to configured backup model', async () => {
+    let attempts = 0;
+    const retryFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/models')) {
+        return new Response(JSON.stringify({ data: [{ id: 'qwen2.5-coder' }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response('rate limited', { status: 429 });
+      }
+      return sseResponse([
+        JSON.stringify({ choices: [{ delta: { content: 'Recovered' }, finish_reason: 'stop' }] }),
+        '[DONE]',
+      ]);
+    };
+
+    const manager = new ModelManager({
+      secretResolver: new CompositeSecretResolver({}),
+      fetchImpl: retryFetch,
+      maxRetries: 1,
+      retryDelayMs: 5,
+    });
+    for (const preset of createDefaultLocalModelPresets()) manager.registerModel(preset);
+
+    const probe = await manager.testConnection('lmstudio-chat');
+    expect(probe.ok).toBe(true);
+    expect(probe.discoveredModels).toBe(1);
+
+    const recovered = await manager.chatComplete({
+      modelConfigId: 'lmstudio-chat',
+      messages: [{ role: 'user', content: 'ping' }],
+    });
+    expect(recovered.content).toBe('Recovered');
+    expect(attempts).toBe(2);
+
+    // Verify fallback when primary refuses connection (500 after retries)
+    const fallbackFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes('/api/chat')) {
+        return ndjsonResponse([{ message: { content: 'Fallback Ollama' }, done: true }]);
+      }
+      return new Response('upstream error', { status: 500 });
+    };
+
+    const fbManager = new ModelManager({
+      secretResolver: new CompositeSecretResolver({}),
+      fetchImpl: fallbackFetch,
+      maxRetries: 0,
+    });
+    fbManager.registerModel({
+      id: 'primary-broken',
+      name: 'Primary Broken',
+      provider: 'lmstudio',
+      modelId: 'bad-model',
+      role: 'chat',
+      baseUrl: 'http://127.0.0.1:1234/v1',
+      fallbackModelConfigId: 'ollama-backup',
+      contextWindow: 8192,
+      isLocal: true,
+      enabled: true,
+    });
+    fbManager.registerModel({
+      id: 'ollama-backup',
+      name: 'Backup Ollama',
+      provider: 'ollama',
+      modelId: 'qwen2.5-coder:7b',
+      role: 'chat',
+      baseUrl: 'http://127.0.0.1:11434',
+      contextWindow: 8192,
+      isLocal: true,
+      enabled: true,
+    });
+
+    const fbRes = await fbManager.chatComplete({
+      modelConfigId: 'primary-broken',
+      messages: [{ role: 'user', content: 'hello' }],
+    });
+    expect(fbRes.content).toBe('Fallback Ollama');
+    expect(fbRes.provider).toBe('ollama');
+  });
 });

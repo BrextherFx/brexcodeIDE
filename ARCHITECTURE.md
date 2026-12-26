@@ -1,45 +1,48 @@
 # BrexCode AI — Technical Architecture
 
-## 1. Architectural Strategy & Delivery Tracks
+## 1. Architectural Strategy
 
-BrexCode AI uses **Visual Studio Code OSS (`upstream/code-oss`)** as the primary desktop IDE foundation (editor, workbench, file explorer, integrated terminal, debugging, Git, LSP, and extension host), paired with decoupled **TypeScript AI orchestration**, **SQLite persistence**, and **Rust native services**:
+BrexCode AI uses **Visual Studio Code OSS (`upstream/code-oss` `1.112.0`)** as the primary desktop IDE foundation (editor, workbench, file explorer, integrated terminal, debugging, Git, LSP, and extension host), paired with decoupled **TypeScript AI orchestration**, **SQLite persistence (`node:sqlite` + FTS5)**, and **Rust native core services (`crates/*` + `brexcode-core`)**:
 
-1. **Primary IDE Foundation — Upstream Code OSS Fork (`upstream/code-oss`)**:
-   - Maintained outside `apps/` and `packages/` and synchronized from tagged `microsoft/vscode` releases (`1.112.0`).
-   - Branded via `resources/branding/product.json`, `resources/themes/brexcode-dark.json`, and `resources/icons/*` (`scripts/apply-branding.mjs`), pointing `extensionsGallery` to OpenVSX.
-   - Hosts BrexCode's React + Tailwind AI sidebar (`apps/ai-sidebar-ui`) inside the built-in extension `apps/brexcode-extension`, communicating via VS Code Webview `postMessage` -> extension host -> `apps/ai-engine` loopback RPC.
-2. **Legacy / Experimental Standalone Fallback (`apps/desktop`)**:
-   - Retained only as an experimental Electron shell (`BrexCode.exe` prototype) for environments where MSVC Spectre libraries are not yet installed. No duplicate editor/explorer/terminal features will be built in `apps/desktop`; all Phase 2+ IDE work targets **Code OSS + `apps/brexcode-extension`**.
+1. **Primary IDE Foundation (`upstream/code-oss` + `apps/brexcode-extension`)**:
+   - Maintained separately from `apps/` and `packages/`, branded via `resources/branding/product.json overlay`, `resources/themes/brexcode-dark.json`, and `resources/icons/*` (`scripts/apply-branding.mjs`), with `extensionsGallery` pointed at OpenVSX and built-in GitHub Copilot UI surfaces suppressed via `configurationDefaults`.
+   - Hosts BrexCode's React + Tailwind CSS UI (`apps/ai-sidebar-ui`, compiled to a strict CSP-compliant IIFE webview bundle) inside the right-hand Secondary Side Bar (`brexcode.aiSidebar`, `Ctrl+L` / `Ctrl+I`) plus inline autocomplete (`InlineCompletionItemProvider`), `vscode.diff`, live workspace diagnostics forwarding, and Git Intelligence commands.
+2. **Legacy / Experimental Fallback (`apps/desktop`)**:
+   - Retained as a standalone Electron + Monaco prototype packaged to `release/BrexCode-win32-x64/BrexCode.exe`.
 
 ## 2. Six-Layer System Design
 
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│ Layer A — Desktop Surface                                               │
-│  • Code OSS Workbench + apps/brexcode-extension + apps/ai-sidebar-ui    │
-│  • OR apps/desktop (Electron main/preload + React/Tailwind/Monaco IDE)  │
-└───────────────────────────────┬─────────────────────────────────────────┘
-                                │ IPC / Webview postMessage -> Loopback HTTP
-┌───────────────────────────────▼─────────────────────────────────────────┐
-│ Layer B — AI Orchestration (apps/ai-engine + packages/agent-core)       │
-│  • Conversations, context builder, Ask/Edit/Agent loop, cancellation    │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Layer C — Code Intelligence & Rust Services                             │
-│  • packages/codebase-indexer + packages/code-retrieval                  │
-│  • Planned FFI/JSON-stdio bridge -> crates/{filesystem,indexing,search} │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Layer D — Model Integration (packages/model-providers)                  │
-│  • ModelManager + streaming/tool adapters: LM Studio, Ollama, OpenAI,   │
-│    Anthropic, Google Gemini, OpenAI-compatible + local-only guard       │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Layer E — Tool & MCP Execution (packages/tool-registry, mcp-client)     │
-│  • Schema validation, workspace confinement, command classifier,        │
-│    approval gates, audit logging, MCP per-tool permission gate          │
-├─────────────────────────────────────────────────────────────────────────┤
-│ Layer F — Persistence & Secrets (packages/database, packages/config)    │
-│  • SQLite (node:sqlite) + FTS5 + vector BLOBs in OS-standard app dirs   │
-│  • Opaque credentialRef -> env / planned OS keychain (DPAPI/libsecret)  │
-└─────────────────────────────────────────────────────────────────────────┘
+```text
++-------------------------------------------------------------------------+
+| Layer A -- Desktop Surface                                              |
+|  * Code OSS Workbench + apps/brexcode-extension + apps/ai-sidebar-ui    |
++-------------------------------+-----------------------------------------+
+                                | Webview postMessage -> Bearer HTTP/NDJSON
++-------------------------------v-----------------------------------------+
+| Layer B -- AI Orchestration (apps/ai-engine + packages/agent-core)      |
+|  * Conversations, token-budgeted ContextBuilder, .brexcoderules,        |
+|    Planner/Researcher/Coder/Debugger/Reviewer/Tester stages,            |
+|    loop & consecutive-failure detection, verification, parallel agents  |
++-------------------------------------------------------------------------+
+| Layer C -- Code Intelligence & Rust Core (indexer, retrieval, crates/*) |
+|  * @vscode/tree-sitter-wasm AST parsing (TS/TSX/JS/Rust/Python/Go/CSS)  |
+|  * Incremental SHA-256 index + SQLite FTS5 + embedding model versioning |
+|  * Hybrid retrieval: FTS5 BM25 + AST symbols + local import graph + vec |
+|  * Compiled Rust worker (`brexcode-core`): fast walk, search, git, check|
++-------------------------------------------------------------------------+
+| Layer D -- Model Integration (packages/model-providers)                 |
+|  * Streaming + tool calls + retries/backoff + fallback routing + probe  |
+|  * Local: LM Studio, Ollama, OpenAI-compatible + local-only enforcement |
+|  * Cloud: OpenAI, Anthropic, Google Gemini                              |
++-------------------------------------------------------------------------+
+| Layer E -- Tool & MCP Execution (packages/tool-registry, mcp-client)    |
+|  * Workspace confinement, secret blocks, shell classifier, approval gate|
+|  * `get_diagnostics`, rollback snapshots, stdio/HTTP JSON-RPC 2.0 MCP   |
++-------------------------------------------------------------------------+
+| Layer F -- Persistence & Secrets (packages/database, packages/config)   |
+|  * SQLite migrations (0001..0003), transactions, `VACUUM INTO` backups  |
+|  * Windows DPAPI & Linux `libsecret` (`secret-tool`) encrypted vault    |
++-------------------------------------------------------------------------+
 ```
 
 ## 3. Monorepo Dependency Map
@@ -50,23 +53,13 @@ BrexCode AI uses **Visual Studio Code OSS (`upstream/code-oss`)** as the primary
 - `packages/mcp-client` -> `shared-types`
 - `packages/ui-components` -> `shared-types`
 - `packages/model-providers` -> `config`, `shared-types`
-- `packages/tool-registry` -> `config`, `shared-types`
-- `packages/codebase-indexer` -> `config`, `database`, `shared-types`
+- `packages/tool-registry` -> `config`, `shared-types` (plus runtime bridge to `brexcode-core`)
+- `packages/codebase-indexer` -> `config`, `database`, `shared-types`, `@vscode/tree-sitter-wasm`
 - `packages/code-retrieval` -> `database`, `shared-types`
 - `packages/agent-core` -> `code-retrieval`, `database`, `model-providers`, `shared-types`, `tool-registry`
-- `apps/ai-engine` -> `agent-core`, `code-retrieval`, `codebase-indexer`, `config`, `database`, `model-providers`, `shared-types`, `tool-registry`
+- `apps/ai-engine` -> `agent-core`, `code-retrieval`, `codebase-indexer`, `config`, `database`, `mcp-client`, `model-providers`, `shared-types`, `tool-registry`
 - `apps/extension-host` -> `mcp-client`, `shared-types`
 - `apps/ai-sidebar-ui` -> `shared-types`, `ui-components`
-- `apps/brexcode-extension` -> `shared-types` (+ `ai-sidebar-ui` build asset sync)
+- `apps/brexcode-extension` -> `shared-types` (+ bundled `ai-sidebar-ui`, icon, theme sync)
 - `apps/desktop` -> `ai-engine`, `config`, `shared-types`, `tool-registry`, `ui-components`
-- `crates/*` -> `security` <- `filesystem`, `process-manager`; `filesystem` <- `indexing`, `search`, `git-engine`
-
-## 4. Technical Risks & Mitigations
-
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| **Code OSS Windows native build requires MSVC Spectre libs & VS 2022/2019 detection** | Blocks compiling `upstream/code-oss` on hosts with VS 18 (`2026`) BuildTools without Spectre libs | Document prereq in `scripts/build-win-exe.ps1`; keep `apps/desktop` build independent; test Code OSS compilation in CI matrix or Spectre-enabled host |
-| **Windows non-admin symlink restriction (`EPERM`)** | Breaks packaging tools (e.g., `electron-builder` `winCodeSign` macOS archive extraction) | Use `@electron/packager` on staged bundled output (zero symlinks) + Inno Setup for Windows installers |
-| **Rust <-> TypeScript divergence** | `crates/*` and TS `tool-registry`/`codebase-indexer` currently duplicate logic | Introduce a single typed JSON-RPC stdio / N-API bridge from `crates/*` so TS delegates heavy FS/indexing/search/git work to Rust |
-| **Unauthenticated loopback HTTP (`127.0.0.1:4389`)** | Local processes could hit `ai-engine` endpoints on shared machines | Add per-launch bearer session token passed via Electron preload / extension environment |
-| **Regex-only chunking & no automated verification loop** | Reduced retrieval precision and unverified agent patches | Integrate Tree-sitter WASM/Rust grammars, automated embedding worker, LSP `get_diagnostics`, and post-edit `run_tests` verification |
+- `crates/*` -> `security`, `filesystem`, `process-manager`, `git-engine`, `indexing`, `search`, `brexcode-core` (CLI worker binary)

@@ -11,7 +11,8 @@ describe('brexcode-ai Code OSS extension manifest & assets', () => {
       main: string;
       capabilities?: { untrustedWorkspaces?: { supported?: boolean } };
       contributes: {
-        viewsContainers: { activitybar: Array<{ id: string; icon: string }> };
+        configurationDefaults?: Record<string, unknown>;
+        viewsContainers: { secondarySidebar: Array<{ id: string; icon: string }> };
         views: Record<string, Array<{ id: string; type: string }>>;
         commands: Array<{ command: string }>;
         keybindings: Array<{ command: string; key: string }>;
@@ -21,7 +22,9 @@ describe('brexcode-ai Code OSS extension manifest & assets', () => {
 
     expect(pkg.main).toBe('./dist/extension.js');
     expect(pkg.capabilities?.untrustedWorkspaces?.supported).toBe(true);
-    expect(pkg.contributes.viewsContainers.activitybar[0]?.id).toBe('brexcode');
+    expect(pkg.contributes.configurationDefaults?.['workbench.colorTheme']).toBe('BrexCode Dark');
+    expect(pkg.contributes.configurationDefaults?.['chat.disableAIFeatures']).toBe(true);
+    expect(pkg.contributes.viewsContainers.secondarySidebar[0]?.id).toBe('brexcode');
     expect(pkg.contributes.views.brexcode?.[0]?.id).toBe('brexcode.aiSidebar');
     expect(pkg.contributes.commands.some((c) => c.command === 'brexcode.openSidebar')).toBe(true);
     expect(pkg.contributes.keybindings.some((k) => k.key === 'ctrl+l')).toBe(true);

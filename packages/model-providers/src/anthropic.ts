@@ -7,6 +7,7 @@ import type {
 } from '@brexcode/shared-types';
 import {
   collectStreamToResponse,
+  fetchWithRetry,
   type ModelProvider,
   parseSseStream,
   type ProviderCallOptions,
@@ -31,13 +32,18 @@ export class AnthropicProvider implements ModelProvider {
       ];
     }
     const fetchFn = options.fetchImpl ?? fetch;
-    const res = await fetchFn(`${this.resolveBaseUrl(config.baseUrl)}/models`, {
-      method: 'GET',
-      headers: {
-        'x-api-key': options.apiKey,
-        'anthropic-version': '2023-06-01',
+    const res = await fetchWithRetry(
+      fetchFn,
+      `${this.resolveBaseUrl(config.baseUrl)}/models`,
+      {
+        method: 'GET',
+        headers: {
+          'x-api-key': options.apiKey,
+          'anthropic-version': '2023-06-01',
+        },
       },
-    });
+      { timeoutMs: options?.timeoutMs ?? 15_000, maxRetries: options?.maxRetries ?? 1, retryDelayMs: options?.retryDelayMs }
+    );
     if (!res.ok) {
       throw new Error(`Anthropic models request failed (${res.status}): ${await res.text()}`);
     }
@@ -87,7 +93,9 @@ export class AnthropicProvider implements ModelProvider {
       stream: true,
       messages,
       ...(systemParts.length > 0 ? { system: systemParts.join('\n\n') } : {}),
-      ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+      ...(request.temperature ?? config.temperature !== undefined
+        ? { temperature: request.temperature ?? config.temperature }
+        : {}),
       ...(request.tools && request.tools.length > 0
         ? {
             tools: request.tools.map((t) => ({
@@ -99,16 +107,21 @@ export class AnthropicProvider implements ModelProvider {
         : {}),
     };
 
-    const res = await fetchFn(`${this.resolveBaseUrl(config.baseUrl)}/messages`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': options.apiKey,
-        'anthropic-version': '2023-06-01',
+    const res = await fetchWithRetry(
+      fetchFn,
+      `${this.resolveBaseUrl(config.baseUrl)}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-api-key': options.apiKey,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify(body),
+        signal: request.signal,
       },
-      body: JSON.stringify(body),
-      signal: request.signal,
-    });
+      { timeoutMs: config.timeoutMs ?? options?.timeoutMs, maxRetries: options?.maxRetries, retryDelayMs: options?.retryDelayMs }
+    );
 
     if (!res.ok || !res.body) {
       throw new Error(`Anthropic chat failed (${res.status}): ${await res.text()}`);

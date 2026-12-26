@@ -1,4 +1,4 @@
-import type { SecretResolver } from '@brexcode/config';
+import { validateEndpointUrl, type SecretResolver } from '@brexcode/config';
 import type {
   ChatCompletionRequest,
   ChatCompletionResponse,
@@ -7,6 +7,7 @@ import type {
   EmbeddingResponse,
   ModelConfig,
   ModelRole,
+  ModelTestResult,
   ProviderKind,
   StreamChunk,
 } from '@brexcode/shared-types';
@@ -14,7 +15,7 @@ import { AnthropicProvider } from './anthropic.js';
 import { GeminiProvider } from './gemini.js';
 import { OllamaProvider } from './ollama.js';
 import { OpenAICompatibleProvider } from './openai-compatible.js';
-import type { ModelProvider, ProviderCallOptions } from './types.js';
+import { getProviderCapabilities, type ModelProvider, type ProviderCallOptions } from './types.js';
 
 export * from './anthropic.js';
 export * from './gemini.js';
@@ -26,6 +27,8 @@ export interface ModelManagerOptions {
   secretResolver: SecretResolver;
   localOnlyMode?: boolean;
   fetchImpl?: typeof fetch;
+  maxRetries?: number;
+  retryDelayMs?: number;
 }
 
 export class ModelManager {
@@ -34,11 +37,15 @@ export class ModelManager {
   private localOnlyMode: boolean;
   private readonly secretResolver: SecretResolver;
   private readonly fetchImpl?: typeof fetch;
+  private readonly maxRetries?: number;
+  private readonly retryDelayMs?: number;
 
   constructor(options: ModelManagerOptions) {
     this.secretResolver = options.secretResolver;
     this.localOnlyMode = options.localOnlyMode ?? false;
     this.fetchImpl = options.fetchImpl;
+    this.maxRetries = options.maxRetries;
+    this.retryDelayMs = options.retryDelayMs;
 
     this.registerProvider(new OpenAICompatibleProvider('lmstudio'));
     this.registerProvider(new OpenAICompatibleProvider('openai'));
@@ -61,7 +68,17 @@ export class ModelManager {
   }
 
   registerModel(config: ModelConfig): void {
-    this.configs.set(config.id, config);
+    if (config.baseUrl) {
+      validateEndpointUrl(config.baseUrl, config.isLocal);
+    }
+    this.configs.set(config.id, {
+      ...config,
+      capabilities: config.capabilities ?? getProviderCapabilities(config.provider),
+    });
+  }
+
+  unregisterModel(id: string): boolean {
+    return this.configs.delete(id);
   }
 
   listConfiguredModels(): ModelConfig[] {
@@ -99,12 +116,45 @@ export class ModelManager {
     }
   }
 
-  private async resolveCallOptions(config: Pick<ModelConfig, 'credentialRef'>): Promise<ProviderCallOptions> {
+  private async resolveCallOptions(config: Pick<ModelConfig, 'credentialRef' | 'timeoutMs'>): Promise<ProviderCallOptions> {
     const apiKey = config.credentialRef ? await this.secretResolver.resolve(config.credentialRef) : undefined;
     return {
       apiKey,
       fetchImpl: this.fetchImpl,
+      timeoutMs: config.timeoutMs,
+      maxRetries: this.maxRetries,
+      retryDelayMs: this.retryDelayMs,
     };
+  }
+
+  async testConnection(configOrId: ModelConfig | string): Promise<ModelTestResult> {
+    const config =
+      typeof configOrId === 'string'
+        ? this.configs.get(configOrId)
+        : configOrId;
+    if (!config) {
+      throw new Error(`Model configuration not found: ${String(configOrId)}`);
+    }
+    const start = Date.now();
+    try {
+      this.assertAllowed({ ...config, enabled: true });
+      const discovered = await this.discoverModels(config.provider, config.baseUrl, config.credentialRef);
+      return {
+        ok: true,
+        provider: config.provider,
+        modelId: config.modelId,
+        latencyMs: Date.now() - start,
+        discoveredModels: discovered.length,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        provider: config.provider,
+        modelId: config.modelId,
+        latencyMs: Date.now() - start,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
   }
 
   async discoverModels(
@@ -120,6 +170,16 @@ export class ModelManager {
     return provider.listModels({ provider: providerKind, baseUrl }, callOptions);
   }
 
+  private resolveFallbackConfig(primary: ModelConfig): ModelConfig | undefined {
+    if (primary.fallbackModelConfigId) {
+      const explicit = this.configs.get(primary.fallbackModelConfigId);
+      if (explicit && explicit.enabled && (!this.localOnlyMode || explicit.isLocal)) {
+        return explicit;
+      }
+    }
+    return undefined;
+  }
+
   async *chatStream(request: ChatCompletionRequest): AsyncIterable<StreamChunk> {
     const config = this.resolveModelForRequest({
       modelConfigId: request.modelConfigId,
@@ -129,8 +189,25 @@ export class ModelManager {
     if (!provider) {
       throw new Error(`Provider not registered: ${config.provider}`);
     }
-    const callOptions = await this.resolveCallOptions(config);
-    yield* provider.chatStream(config, request, callOptions);
+
+    let emittedAny = false;
+    try {
+      const callOptions = await this.resolveCallOptions(config);
+      for await (const chunk of provider.chatStream(config, request, callOptions)) {
+        if (chunk.type === 'text_delta' || chunk.type === 'tool_call') {
+          emittedAny = true;
+        }
+        yield chunk;
+      }
+    } catch (err) {
+      const isAbort = request.signal?.aborted || (err instanceof Error && err.name === 'AbortError');
+      const fallback = !emittedAny && !isAbort ? this.resolveFallbackConfig(config) : undefined;
+      if (!fallback) throw err;
+      const fallbackProvider = this.providers.get(fallback.provider);
+      if (!fallbackProvider) throw err;
+      const fallbackOptions = await this.resolveCallOptions(fallback);
+      yield* fallbackProvider.chatStream(fallback, request, fallbackOptions);
+    }
   }
 
   async chatComplete(request: ChatCompletionRequest): Promise<ChatCompletionResponse> {
@@ -142,8 +219,19 @@ export class ModelManager {
     if (!provider) {
       throw new Error(`Provider not registered: ${config.provider}`);
     }
-    const callOptions = await this.resolveCallOptions(config);
-    return provider.chatComplete(config, request, callOptions);
+
+    try {
+      const callOptions = await this.resolveCallOptions(config);
+      return await provider.chatComplete(config, request, callOptions);
+    } catch (err) {
+      const isAbort = request.signal?.aborted || (err instanceof Error && err.name === 'AbortError');
+      const fallback = !isAbort ? this.resolveFallbackConfig(config) : undefined;
+      if (!fallback) throw err;
+      const fallbackProvider = this.providers.get(fallback.provider);
+      if (!fallbackProvider) throw err;
+      const fallbackOptions = await this.resolveCallOptions(fallback);
+      return await fallbackProvider.chatComplete(fallback, request, fallbackOptions);
+    }
   }
 
   async embed(request: EmbeddingRequest): Promise<EmbeddingResponse> {
@@ -170,6 +258,9 @@ export function createDefaultLocalModelPresets(): ModelConfig[] {
       role: 'chat',
       baseUrl: 'http://127.0.0.1:1234/v1',
       contextWindow: 16384,
+      temperature: 0.2,
+      timeoutMs: 60_000,
+      capabilities: getProviderCapabilities('lmstudio'),
       isLocal: true,
       enabled: true,
     },
@@ -181,6 +272,37 @@ export function createDefaultLocalModelPresets(): ModelConfig[] {
       role: 'chat',
       baseUrl: 'http://127.0.0.1:11434',
       contextWindow: 16384,
+      temperature: 0.2,
+      timeoutMs: 60_000,
+      capabilities: getProviderCapabilities('ollama'),
+      isLocal: true,
+      enabled: true,
+    },
+    {
+      id: 'ollama-autocomplete',
+      name: 'Ollama Fast Autocomplete (Local)',
+      provider: 'ollama',
+      modelId: 'qwen2.5-coder:1.5b',
+      role: 'autocomplete',
+      baseUrl: 'http://127.0.0.1:11434',
+      contextWindow: 4096,
+      maxOutputTokens: 160,
+      temperature: 0.05,
+      timeoutMs: 8_000,
+      capabilities: getProviderCapabilities('ollama'),
+      isLocal: true,
+      enabled: true,
+    },
+    {
+      id: 'ollama-embeddings',
+      name: 'Ollama Nomic Embeddings (Local)',
+      provider: 'ollama',
+      modelId: 'nomic-embed-text',
+      role: 'embeddings',
+      baseUrl: 'http://127.0.0.1:11434',
+      contextWindow: 8192,
+      timeoutMs: 30_000,
+      capabilities: getProviderCapabilities('ollama'),
       isLocal: true,
       enabled: true,
     },
@@ -193,6 +315,9 @@ export function createDefaultLocalModelPresets(): ModelConfig[] {
       baseUrl: 'https://api.openai.com/v1',
       credentialRef: 'env:OPENAI_API_KEY',
       contextWindow: 128000,
+      temperature: 0.2,
+      timeoutMs: 90_000,
+      capabilities: getProviderCapabilities('openai'),
       isLocal: false,
       enabled: false,
     },
@@ -205,6 +330,9 @@ export function createDefaultLocalModelPresets(): ModelConfig[] {
       baseUrl: 'https://api.anthropic.com/v1',
       credentialRef: 'env:ANTHROPIC_API_KEY',
       contextWindow: 200000,
+      temperature: 0.2,
+      timeoutMs: 90_000,
+      capabilities: getProviderCapabilities('anthropic'),
       isLocal: false,
       enabled: false,
     },
@@ -217,6 +345,9 @@ export function createDefaultLocalModelPresets(): ModelConfig[] {
       baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
       credentialRef: 'env:GEMINI_API_KEY',
       contextWindow: 1000000,
+      temperature: 0.2,
+      timeoutMs: 90_000,
+      capabilities: getProviderCapabilities('gemini'),
       isLocal: false,
       enabled: false,
     },

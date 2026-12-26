@@ -11,9 +11,16 @@ export type ProviderKind =
 export type ModelRole =
   | 'autocomplete'
   | 'chat'
+  | 'coding'
   | 'agent'
   | 'embeddings'
   | 'code_review';
+
+export interface ProviderCapabilities {
+  streaming: boolean;
+  toolCalling: boolean;
+  embeddings: boolean;
+}
 
 export type PermissionPolicy = 'allow' | 'review' | 'ask' | 'deny';
 
@@ -40,8 +47,27 @@ export interface ModelConfig {
   credentialRef?: string;
   contextWindow: number;
   maxOutputTokens?: number;
+  temperature?: number;
+  timeoutMs?: number;
+  fallbackModelConfigId?: string;
+  capabilities?: ProviderCapabilities;
   isLocal: boolean;
   enabled: boolean;
+}
+
+export interface ModelTestResult {
+  ok: boolean;
+  provider: ProviderKind;
+  modelId: string;
+  latencyMs: number;
+  discoveredModels?: number;
+  error?: string;
+}
+
+export interface WorkspaceFileEntry {
+  relativePath: string;
+  language: string;
+  sizeBytes: number;
 }
 
 export interface DiscoveredModel {
@@ -76,6 +102,8 @@ export interface ChatMessage {
   toolCalls?: ToolCallRequest[];
   toolCallId?: string;
   name?: string;
+  modelId?: string;
+  usage?: TokenUsage;
   createdAt?: string;
 }
 

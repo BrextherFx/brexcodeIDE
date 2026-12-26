@@ -10,7 +10,9 @@ pub fn git_status_porcelain(workspace_root: &Path) -> io::Result<String> {
         .current_dir(&resolved.absolute_path)
         .output()?;
     if !out.status.success() {
-        return Err(io::Error::other(String::from_utf8_lossy(&out.stderr).into_owned()));
+        return Err(io::Error::other(
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -26,7 +28,9 @@ pub fn git_diff(workspace_root: &Path, staged: bool) -> io::Result<String> {
         .current_dir(&resolved.absolute_path)
         .output()?;
     if !out.status.success() {
-        return Err(io::Error::other(String::from_utf8_lossy(&out.stderr).into_owned()));
+        return Err(io::Error::other(
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }

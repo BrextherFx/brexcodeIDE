@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CompositeSecretResolver,
   loadWorkspaceIgnoreMatcher,
+  OsSecureCredentialStore,
   resolveBrexCodePaths,
+  validateEndpointUrl,
 } from './index.js';
 
 describe('config', () => {
@@ -47,5 +49,42 @@ describe('config', () => {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  it('stores, checks, resolves, and deletes encrypted credentials via OS vault backend', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'brexcode-vault-'));
+    try {
+      const store = new OsSecureCredentialStore({
+        stateDir: tmp,
+        ...(process.platform === 'win32'
+          ? {}
+          : {
+              customAdapter: {
+                protect: (s) => Buffer.from(s, 'utf8').toString('base64'),
+                unprotect: (c) => Buffer.from(c, 'base64').toString('utf8'),
+              },
+            }),
+      });
+      await store.setSecret('os:openai', 'sk-test-vault-secret-1234');
+      expect(await store.hasSecret('os:openai')).toBe(true);
+
+      const resolver = new CompositeSecretResolver({}, store);
+      expect(await resolver.has('os:openai')).toBe(true);
+      expect(await resolver.resolve('os:openai')).toBe('sk-test-vault-secret-1234');
+
+      const vaultContents = fs.readFileSync(path.join(tmp, 'credentials.dpapi'), 'utf8');
+      expect(vaultContents).not.toContain('sk-test-vault-secret-1234');
+
+      expect(await store.deleteSecret('os:openai')).toBe(true);
+      expect(await resolver.resolve('os:openai')).toBeUndefined();
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it('validates local vs remote model endpoint URLs', () => {
+    expect(() => validateEndpointUrl('http://127.0.0.1:1234/v1', true)).not.toThrow();
+    expect(() => validateEndpointUrl('https://example.com/v1', true)).toThrow(/loopback/i);
+    expect(() => validateEndpointUrl('ftp://example.com', false)).toThrow(/protocol/i);
   });
 });

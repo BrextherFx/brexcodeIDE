@@ -10,12 +10,41 @@ describe('BrexCodeDatabase', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brexcode-db-'));
     try {
       const migrations = db.listAppliedMigrations();
-      expect(migrations.map((m) => m.name)).toEqual(['0001_initial_schema', '0002_patch_snapshots']);
+      expect(migrations.map((m) => m.name)).toEqual([
+        '0001_initial_schema',
+        '0002_patch_snapshots',
+        '0003_sessions_and_embeddings',
+      ]);
 
       const ws = db.upsertWorkspace('/tmp/sample-repo', 'sample-repo');
       const conv = db.createConversation(ws.id, 'Auth Investigation', 'ask');
-      db.appendMessage(conv.id, { role: 'user', content: 'Where is login handled?' });
+      const m1 = db.appendMessage(conv.id, { role: 'user', content: 'Where is login handled?' });
+      db.recordMessageUsage(m1.id, 'lmstudio-chat', 12, 34);
       expect(db.getMessages(conv.id)).toHaveLength(1);
+      expect(db.getWorkspaceTokenUsage(ws.id)).toEqual({ inputTokens: 12, outputTokens: 34 });
+
+      db.upsertAgentSession({
+        id: 'sess-1',
+        workspaceId: ws.id,
+        conversationId: conv.id,
+        goal: 'Inspect auth',
+        status: 'completed',
+        iterations: 2,
+      });
+      expect(db.getAgentSession('sess-1')?.iterations).toBe(2);
+
+      db.upsertEmbeddingMetadata({
+        workspaceId: ws.id,
+        modelId: 'nomic-embed-text',
+        dimensions: 3,
+        chunkCount: 1,
+      });
+      expect(db.getEmbeddingMetadata(ws.id)?.modelId).toBe('nomic-embed-text');
+
+      const tempConv = db.createConversation(ws.id, 'Disposable', 'ask');
+      db.appendMessage(tempConv.id, { role: 'user', content: 'temp' });
+      db.deleteConversation(tempConv.id);
+      expect(db.listConversations(ws.id).some((c) => c.id === tempConv.id)).toBe(false);
 
       // Verify transaction rollback on error
       expect(() =>

@@ -148,7 +148,11 @@ mod tests {
         let base = std::env::temp_dir().join(format!("brexcode-idx-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
-        fs::write(base.join("auth.ts"), "export function verifyUser() {\n  return true;\n}\n").unwrap();
+        fs::write(
+            base.join("auth.ts"),
+            "export function verifyUser() {\n  return true;\n}\n",
+        )
+        .unwrap();
 
         let snaps = scan_workspace_snapshots(&base).unwrap();
         assert_eq!(snaps.len(), 1);
@@ -163,7 +167,11 @@ mod tests {
         assert_eq!(delta2.changed.len(), 0);
         assert_eq!(delta2.unchanged_count, 1);
 
-        let chunks = chunk_source_file(Path::new("auth.ts"), "export function verifyUser() {\n  return true;\n}\n", 40);
+        let chunks = chunk_source_file(
+            Path::new("auth.ts"),
+            "export function verifyUser() {\n  return true;\n}\n",
+            40,
+        );
         assert_eq!(chunks[0].symbol_name.as_deref(), Some("verifyUser"));
 
         let _ = fs::remove_dir_all(&base);

@@ -26,10 +26,15 @@ if (-not $engineUp) {
 
 $env:VSCODE_SKIP_PRELAUNCH = "1"
 $env:BREXCODE_ENGINE_URL = "http://127.0.0.1:4389"
+$packagedExe = Join-Path $RepoRoot "upstream\VSCode-win32-x64\BrexCode.exe"
 $codeBat = Join-Path $RepoRoot "upstream\code-oss\scripts\code.bat"
-if (-not (Test-Path $codeBat)) {
+
+if (Test-Path $packagedExe) {
+  Start-Process -FilePath $packagedExe -ArgumentList "`"$TargetWorkspace`""
+  Write-Host "[BrexCode] Launched packaged BrexCode.exe on $TargetWorkspace"
+} elseif (Test-Path $codeBat) {
+  Start-Process -FilePath $codeBat -ArgumentList "`"$TargetWorkspace`"" -WindowStyle Hidden
+  Write-Host "[BrexCode] Launched Code OSS dev IDE on $TargetWorkspace"
+} else {
   throw "Code OSS is not hydrated yet. Run .\scripts\setup-code-oss.ps1 first."
 }
-
-Start-Process -FilePath $codeBat -ArgumentList "`"$TargetWorkspace`"" -WindowStyle Hidden
-Write-Host "[BrexCode] Launched Code OSS IDE on $TargetWorkspace"

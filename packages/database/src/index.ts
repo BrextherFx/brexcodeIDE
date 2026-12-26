@@ -161,6 +161,32 @@ const MIGRATIONS: Array<{ version: number; name: string; sql: string }> = [
       );
     `,
   },
+  {
+    version: 3,
+    name: '0003_sessions_and_embeddings',
+    sql: `
+      CREATE TABLE IF NOT EXISTS agent_sessions (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        conversation_id TEXT,
+        goal TEXT NOT NULL,
+        status TEXT NOT NULL,
+        iterations INTEGER NOT NULL DEFAULT 0,
+        started_at TEXT NOT NULL,
+        ended_at TEXT
+      );
+      CREATE TABLE IF NOT EXISTS embedding_metadata (
+        workspace_id TEXT PRIMARY KEY,
+        model_id TEXT NOT NULL,
+        dimensions INTEGER NOT NULL,
+        chunk_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
+      );
+      ALTER TABLE messages ADD COLUMN model_id TEXT;
+      ALTER TABLE messages ADD COLUMN input_tokens INTEGER;
+      ALTER TABLE messages ADD COLUMN output_tokens INTEGER;
+    `,
+  },
 ];
 
 export interface PatchSnapshotRecord {
@@ -654,6 +680,176 @@ export class BrexCodeDatabase {
          ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
       )
       .run(key, JSON.stringify(value), new Date().toISOString());
+  }
+
+  deleteConversation(conversationId: string): void {
+    this.runInTransaction(() => {
+      const runs = this.db
+        .prepare('SELECT id FROM agent_runs WHERE conversation_id = ?')
+        .all(conversationId) as Array<{ id: string }>;
+      const delToolCalls = this.db.prepare('DELETE FROM tool_calls WHERE agent_run_id = ?');
+      for (const r of runs) {
+        delToolCalls.run(r.id);
+      }
+      this.db.prepare('DELETE FROM agent_runs WHERE conversation_id = ?').run(conversationId);
+      this.db.prepare('DELETE FROM messages WHERE conversation_id = ?').run(conversationId);
+      this.db.prepare('DELETE FROM conversations WHERE id = ?').run(conversationId);
+    });
+  }
+
+  unregisterModelConfig(id: string): void {
+    this.db.prepare('DELETE FROM model_configs WHERE id = ?').run(id);
+  }
+
+  recordMessageUsage(
+    messageId: string,
+    modelId: string,
+    inputTokens?: number,
+    outputTokens?: number
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE messages
+         SET model_id = ?, input_tokens = ?, output_tokens = ?
+         WHERE id = ?`
+      )
+      .run(modelId, inputTokens ?? null, outputTokens ?? null, messageId);
+  }
+
+  getWorkspaceTokenUsage(workspaceId: string): { inputTokens: number; outputTokens: number } {
+    const row = this.db
+      .prepare(
+        `SELECT
+           COALESCE(SUM(m.input_tokens), 0) AS input_tokens,
+           COALESCE(SUM(m.output_tokens), 0) AS output_tokens
+         FROM messages m
+         JOIN conversations c ON c.id = m.conversation_id
+         WHERE c.workspace_id = ?`
+      )
+      .get(workspaceId) as { input_tokens?: number; output_tokens?: number } | undefined;
+    return {
+      inputTokens: Number(row?.input_tokens ?? 0),
+      outputTokens: Number(row?.output_tokens ?? 0),
+    };
+  }
+
+  upsertAgentSession(session: {
+    id: string;
+    workspaceId: string;
+    conversationId?: string;
+    goal: string;
+    status: string;
+    iterations?: number;
+    endedAt?: string;
+  }): void {
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO agent_sessions (id, workspace_id, conversation_id, goal, status, iterations, started_at, ended_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           status = excluded.status,
+           iterations = excluded.iterations,
+           ended_at = excluded.ended_at`
+      )
+      .run(
+        session.id,
+        session.workspaceId,
+        session.conversationId ?? null,
+        session.goal,
+        session.status,
+        session.iterations ?? 0,
+        now,
+        session.endedAt ?? null
+      );
+  }
+
+  getAgentSession(id: string):
+    | {
+        id: string;
+        workspaceId: string;
+        conversationId?: string;
+        goal: string;
+        status: string;
+        iterations: number;
+        startedAt: string;
+        endedAt?: string;
+      }
+    | undefined {
+    const row = this.db.prepare('SELECT * FROM agent_sessions WHERE id = ?').get(id) as
+      | Record<string, unknown>
+      | undefined;
+    if (!row) return undefined;
+    return {
+      id: String(row.id),
+      workspaceId: String(row.workspace_id),
+      conversationId: row.conversation_id ? String(row.conversation_id) : undefined,
+      goal: String(row.goal),
+      status: String(row.status),
+      iterations: Number(row.iterations ?? 0),
+      startedAt: String(row.started_at),
+      endedAt: row.ended_at ? String(row.ended_at) : undefined,
+    };
+  }
+
+  clearWorkspaceEmbeddings(workspaceId: string): void {
+    this.runInTransaction(() => {
+      this.db.prepare('DELETE FROM embeddings WHERE workspace_id = ?').run(workspaceId);
+      this.db.prepare('DELETE FROM embedding_metadata WHERE workspace_id = ?').run(workspaceId);
+    });
+  }
+
+  getChunksByRelativePath(workspaceId: string, relativePath: string, limit = 6): CodeChunkRecord[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM code_chunks
+         WHERE workspace_id = ? AND relative_path = ?
+         ORDER BY start_line ASC
+         LIMIT ?`
+      )
+      .all(workspaceId, relativePath.replace(/\\/g, '/'), limit) as Array<Record<string, unknown>>;
+    return rows.map(mapChunkRow);
+  }
+
+  upsertEmbeddingMetadata(meta: {
+    workspaceId: string;
+    modelId: string;
+    dimensions: number;
+    chunkCount: number;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO embedding_metadata (workspace_id, model_id, dimensions, chunk_count, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(workspace_id) DO UPDATE SET
+           model_id = excluded.model_id,
+           dimensions = excluded.dimensions,
+           chunk_count = excluded.chunk_count,
+           updated_at = excluded.updated_at`
+      )
+      .run(meta.workspaceId, meta.modelId, meta.dimensions, meta.chunkCount, new Date().toISOString());
+  }
+
+  getEmbeddingMetadata(workspaceId: string):
+    | {
+        workspaceId: string;
+        modelId: string;
+        dimensions: number;
+        chunkCount: number;
+        updatedAt: string;
+      }
+    | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM embedding_metadata WHERE workspace_id = ?')
+      .get(workspaceId) as Record<string, unknown> | undefined;
+    if (!row) return undefined;
+    return {
+      workspaceId: String(row.workspace_id),
+      modelId: String(row.model_id),
+      dimensions: Number(row.dimensions),
+      chunkCount: Number(row.chunk_count),
+      updatedAt: String(row.updated_at),
+    };
   }
 }
 

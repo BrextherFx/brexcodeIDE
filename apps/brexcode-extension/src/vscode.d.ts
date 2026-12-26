@@ -75,4 +75,48 @@ declare module 'vscode' {
     export function registerCommand(command: string, callback: (...args: unknown[]) => unknown): Disposable;
     export function executeCommand(command: string, ...rest: unknown[]): Thenable<unknown>;
   }
+
+  export interface Diagnostic {
+    readonly message: string;
+    readonly severity: number;
+    readonly range: { readonly start: { readonly line: number; readonly character: number } };
+  }
+
+  export namespace languages {
+    export function getDiagnostics(): Array<[Uri, Diagnostic[]]>;
+  }
+
+  export interface Position {
+    readonly line: number;
+    readonly character: number;
+  }
+
+  export interface InlineCompletionItem {
+    insertText: string;
+  }
+
+  export interface InlineCompletionContext {
+    readonly triggerKind: number;
+  }
+
+  export interface CancellationToken {
+    readonly isCancellationRequested: boolean;
+    onCancellationRequested(listener: () => void): Disposable;
+  }
+
+  export interface InlineCompletionItemProvider {
+    provideInlineCompletionItems(
+      document: TextDocument,
+      position: Position,
+      context: InlineCompletionContext,
+      token: CancellationToken
+    ): Thenable<InlineCompletionItem[] | undefined> | InlineCompletionItem[] | undefined;
+  }
+
+  export namespace languages {
+    export function registerInlineCompletionItemProvider(
+      selector: { scheme: string },
+      provider: InlineCompletionItemProvider
+    ): Disposable;
+  }
 }

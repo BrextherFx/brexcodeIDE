@@ -1,48 +1,44 @@
-# BrexCode AI — Project Status & Gap Audit
+# BrexCode AI — Project Status & Audit
 
 Last updated: 2026-12-26
 
 Status taxonomy (strict):
 - **Planned**: Designed or requested in specification; no implementation exists yet.
 - **In development**: Partial scaffold, scripts, or interface exists; core runtime behavior incomplete.
-- **Implemented**: Feature code exists end-to-end, but lacks automated tests or live environment verification.
-- **Tested**: Automated unit/integration tests pass (may use mocks or `:memory:` storage).
-- **Verified**: Verified end-to-end against real dependencies/UI/runtime targets after final edits.
+- **Implemented**: Feature code exists end-to-end, lacks automated tests or live environment verification.
+- **Tested**: Automated unit/integration/E2E tests pass (uses loopback HTTP mock servers or `:memory:` storage where external services/APIs are offline).
+- **Verified**: Verified end-to-end against compiled desktop/CLI runtime targets or browser DOM after final edits.
 
 ---
 
-## 1. Development Environment Discovery (Local Windows Host)
+## 1. Local Build Environment (Windows x64)
 
-| Component | Observed State | Notes / Risks |
+| Component | Observed State | Notes |
 | --- | --- | --- |
-| **OS** | Windows (`x64`) | Non-admin user (`IsAdmin: False`); `fs.symlinkSync` returns `EPERM` |
-| **Node.js** | `v24.19.0` (global), `v22.22.0` + `v26.13.0` (`fnm`) | Built-in `node:sqlite` + FTS5 verified working |
-| **pnpm** | `12.29.0` | Workspace + `allowBuilds` (`esbuild`, `electron`) configured |
-| **Rust** | `rustc 1.100.0` / `cargo 1.100.0` (`x86_64-pc-windows-msvc`) | All 6 crates build and pass `cargo test --workspace` |
-| **Python** | `3.14.7` (`setuptools 78.1.0`) | Ready for `node-gyp` |
-| **Visual Studio** | `18\BuildTools`, MSVC `14.51.36231`, WinSDK `10.0.26100.0` | **Missing** `lib\spectre` (`False`); Code OSS `preinstall.ts` checks `2022`/`2019` |
-| **Inno Setup (`iscc.exe`)** | Missing from `PATH` | Needed for Windows installer `.exe` (`setup`) |
-| **GitHub Remote** | `https://github.com/BrextherFx/brexcodeIDE.git` | `main` synced at commit `fd435af` |
-| **Local VS Code** | `1.151.1` (`code.cmd`) | Used to smoke-launch `apps/brexcode-extension` |
-| **Electron Runtime** | `electron@45.8.2` (`Node 24.24.0`) | Verified `node:sqlite` + FTS5 works inside Electron |
+| **OS** | Windows (`x64`) | Non-admin user (`IsAdmin: False`); symlink-heavy bundlers hit `EPERM` |
+| **Node.js** | `v24.19.0` (global), `v22.22.0` (`fnm` for Code OSS) | Native `node:sqlite` + FTS5 verified |
+| **pnpm** | `12.29.0` | Workspace (`18` packages) + lockfile configured |
+| **Rust** | `rustc 1.100.0` / `cargo 1.100.0` (`x86_64-pc-windows-msvc`) | All 7 crates (`crates/*`) pass `clippy` + `cargo test`; `brexcode-core.exe` release binary built |
+| **Visual Studio** | `18\BuildTools`, MSVC `14.51.36231`, WinSDK `10.0.26100.0` | Missing `lib\spectre`; local Code OSS native addons compiled with `/p:SpectreMitigation=false` |
+| **Inno Setup (`iscc.exe`)** | Not installed on `PATH` | Setup installer `.exe` skipped locally; portable Code OSS `.exe` (`VSCode-win32-x64`) succeeded |
+| **Linux Packaging** | Not native on Windows host | Configured in `.github/workflows/release.yml` (`ubuntu-24.04`: portable, `.deb`, `.rpm`) and `docs/BUILD_LINUX.md` |
+| **GitHub Remote** | `https://github.com/BrextherFx/brexcodeIDE.git` | `main` branch |
 
 ---
 
 ## 2. Component Status Matrix
 
-| Area | Path(s) | Current Status | What Works Today | Verified Gaps / Missing Functionality |
-| --- | --- | --- | --- | --- |
-| **Monorepo & CI** | `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `Cargo.toml`, `.github/workflows/ci.yml` | **Tested** (local) / **Planned** (remote CI) | `pnpm build` (17 pkgs), `typecheck`, `test`, `cargo test` run cleanly locally | GitHub Actions runners have not yet run `.github/workflows/ci.yml` remotely; no linting/formatting gate (`eslint`/`biome`/`rustfmt`) configured |
-| **Code OSS Fork Track** | `upstream/`, `scripts/setup-code-oss.*`, `scripts/prepare-code-oss-win.mjs`, `scripts/apply-branding.mjs`, `scripts/build-win-exe.ps1`, `scripts/launch-code-oss.ps1` | **Verified** (dev build & launch) / **In development** (distributable installer) | `upstream/code-oss` (`1.112.0`) hydrated, branded (`BrexCode AI`, `product.json`, icons, `brexcode-ai` built-in extension), all 15 native addons compiled, `npm run electron` + `npm run compile` passed (`0 errors`), and `BrexCode.exe` (`BrexCode AI Dev`) live-launched | Dev native compile uses `SpectreMitigation=false` fallback when `lib\spectre` is absent; `vscode-win32-x64-min` & Linux `.deb`/`.rpm`/`AppImage` packaging pending; `product.json` still inherits upstream CDN/extension stubs to scrub before release |
-| **Built-in Extension & Webview** | `apps/brexcode-extension`, `apps/ai-sidebar-ui` | **Implemented** | Vite IIFE bundle + VS Code extension manifest, `BrexCode Dark` theme, `Ctrl+L`/`Ctrl+I`, `vscode.diff`, synced into `upstream/code-oss/extensions/brexcode-ai`, optional Bearer token auth | No automated extension-host tests; UI lacks settings view, conversation switcher, search UI, and motion polish |
-| **Desktop Fallback (`apps/desktop`)** | `apps/desktop` | **Legacy / Experimental** (launch verified) | Standalone `release/BrexCode-win32-x64/BrexCode.exe` Electron + Monaco prototype | Demoted in favor of Code OSS primary IDE (`upstream/code-oss`); 0 Vitest/E2E tests |
-| **AI Engine Server** | `apps/ai-engine` | **Tested** (mocked) | Loopback HTTP + NDJSON `/agent/run`, `/models`, `/models/discover`, `/models/register`, `/workspaces/index`, `/patches/apply`, `/patches/rollback`, constant-time Bearer token auth (`BREXCODE_ENGINE_TOKEN`) | No SSE/WebSocket push for background indexing progress; `ai-sidebar-ui` standalone browser preview assumes unauthenticated engine unless token passed |
-| **Model Providers** | `packages/model-providers` | **Tested** (mocked) | Streaming + tool calling for OpenAI-compatible/LM Studio, Ollama, Anthropic, Gemini; `ModelManager` role routing & `localOnlyMode` | No live integration test run against real LM Studio/Ollama/Cloud APIs; no retry/backoff on transient HTTP 429/5xx; no autocomplete/FIM API; no OS keychain integration |
-| **Config & Credentials** | `packages/config` | **Tested** | Windows/Linux XDG paths, `.gitignore` + `.brexcodeignore` + secret patterns, `env:` & volatile secret resolver | No Windows Credential Manager / Linux `libsecret` secure credential backend; settings persistence file read/write UI not wired |
-| **SQLite Persistence** | `packages/database` | **Tested** (`:memory:` & temp backup) | All 10 tables + `code_chunks_fts` (FTS5) + cosine vector search + `schema_migrations`, `runInTransaction`, `patch_snapshots`, and `backupTo` (`VACUUM INTO`) | Restore helper requires CLI/UI surface |
-| **Agent Orchestrator** | `packages/agent-core` | **Tested** (mocked) | Context builder with `<untrusted_*>` delimiters, Ask/Edit/Agent tool loop, approval pause event | No explicit Planner/Researcher/Coder/Debugger/Reviewer/Tester sub-phases; no automatic verification loop (`run_tests` -> diagnose -> fix); no token-budget trimming of history/context |
-| **Tool Registry** | `packages/tool-registry` | **Tested** | 9 tools (`read_file`, `write_file`, `apply_patch`, `list_files`, `search_code`, `find_symbol`, `git_diff`, `run_tests`, `run_command`), path canonicalization, secret blocking, shell risk classifier, audit hook | `get_diagnostics` listed in config policies but missing from `BUILTIN_TOOLS`; `apply_patch` uses exact substring replace (no line-hunk/fuzzy patch); no rollback snapshot creation before disk write |
-| **Codebase Indexer & Retrieval** | `packages/codebase-indexer`, `packages/code-retrieval` | **Tested** (basic) | Incremental SHA-256 scan, deletion cleanup, regex symbol chunking, FTS5 + symbol + cosine + active-file ranking | No real Tree-sitter AST parsing or import/dependency graph; no background worker/cancellation; embeddings are not yet generated/stored automatically during indexing; no `sqlite-vec` or reranker |
-| **Rust Core Crates** | `crates/filesystem`, `indexing`, `search`, `process-manager`, `git-engine`, `security` | **Tested** (Rust unit tests only) | All 6 crates compile and pass 1 unit test each | Not bridged to TypeScript runtime (`ai-engine` / `tool-registry` currently execute pure JS/Node versions); no Tree-sitter/ripgrep/git2 crates yet |
-| **MCP Integration** | `packages/mcp-client`, `apps/extension-host` | **In development** (scaffold) | Server config map and per-tool `ask` permission defaults | No live stdio/HTTP JSON-RPC MCP client transport, tool invocation, timeout, or disconnect handling; no unit tests |
-| **Test Suites** | `tests/integration`, `tests/agent-evals` | **In development** | 1 mocked integration test; 6-task eval catalog metadata check | Missing `tests/unit` & `tests/e2e` (Playwright); `tests/agent-evals` does not execute live/scripted tasks against a benchmark repo or measure pass rate/tokens/latency |
+| Area | Path(s) | Current Status | Verified Behavior & Known Limitations |
+| --- | --- | --- | --- |
+| **Monorepo, Linting & CI/CD** | `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `Cargo.toml`, `scripts/lint.mjs`, `.github/workflows/{ci,release}.yml` | **Verified** (local) / **Configured** (GitHub Actions) | `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test`, `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` pass cleanly locally; remote GitHub Actions runners execute CI/release builds |
+| **Code OSS Portable IDE** | `upstream/code-oss` (`1.112.0`), `upstream/VSCode-win32-x64/BrexCode.exe`, `scripts/apply-branding.mjs`, `scripts/prepare-code-oss-win.mjs` | **Verified** (Windows portable `.exe`) | Standalone `upstream/VSCode-win32-x64/BrexCode.exe` built cleanly via `gulp vscode-win32-x64-min-ci`, launched against live `apps/ai-engine`, rendering Secondary Side Bar `BREXCODE AI` (`BrexCode Dark` theme, Copilot chat suppressed). Setup installer `.exe` (`iscc.exe`) and Linux `.deb`/`.rpm`/`AppImage` require Inno Setup / Linux runner |
+| **Built-in Extension & Webview UI** | `apps/brexcode-extension`, `apps/ai-sidebar-ui`, `packages/ui-components` | **Verified** | React/Tailwind CSS v4 IIFE webview with Ask/Edit/Agent modes, Markdown/code-copy blocks, `@file` multi-file attachments, Conversation Drawer, Model & Credential Manager, `InlineCompletionItemProvider`, `vscode.diff`, rollback, workspace diagnostics, and Git Intelligence commands |
+| **AI Engine Server** | `apps/ai-engine` | **Tested** (loopback HTTP + Vitest) | Loopback server (`127.0.0.1:4389`) with constant-time Bearer auth (`BREXCODE_ENGINE_TOKEN`), `/health`, `/models/*`, `/credentials/*`, `/workspaces/{index,files,usage}`, `/conversations/*`, `/agent/run`, `/patches/{apply,rollback}`, `/autocomplete`, `/git/intelligence`, `/mcp/*` |
+| **Model Providers & Credentials** | `packages/model-providers`, `packages/config` | **Tested** (Windows DPAPI live + loopback HTTP mock LLM servers) | Retries (`429`/`5xx`), timeouts, capabilities metadata, per-role routing (`chat`, `coding`, `agent`, `autocomplete`, `embeddings`, `code_review`), fallback routing, local-only enforcement, and OS credential encryption (real Windows DPAPI tested; Linux `libsecret` / `secret-tool` wrapper tested via adapter) |
+| **SQLite Database** | `packages/database` | **Tested** | Migrations `0001`–`0003` (`workspaces`, `conversations`, `messages`, `agent_runs`, `tool_calls`, `model_configs`, `file_index`, `code_chunks`, `code_chunks_fts`, `embeddings`, `patch_snapshots`, `agent_sessions`, `embedding_metadata`, `user_settings`), transactions, token usage tracking, `VACUUM INTO` backups |
+| **Codebase Intelligence & Tree-sitter** | `packages/codebase-indexer`, `packages/code-retrieval` | **Tested** | Real `@vscode/tree-sitter-wasm` AST parsing (`TS/TSX/JS/Rust/Python/Go/CSS`), incremental SHA-256 index, cancellation (`AbortSignal`), embedding model version tracking & invalidation, hybrid FTS5 + symbol + dependency-import + vector retrieval |
+| **Autonomous Agent & Tools** | `packages/agent-core`, `packages/tool-registry` | **Tested** | `10` built-in tools (`read_file`, `write_file`, `apply_patch`, `list_files`, `search_code`, `find_symbol`, `git_diff`, `get_diagnostics`, `run_tests`, `run_command`), `.brexcoderules`, token-budgeted context builder, multi-role stages, loop/failure detection, pre-edit SQLite snapshots, mandatory post-edit verification status, and bounded `runParallel` subagents |
+| **Rust Core Engine** | `crates/{security,filesystem,indexing,search,process-manager,git-engine,brexcode-core}` | **Verified** | Release CLI binary `target/release/brexcode-core.exe` built with `0` clippy warnings and integrated into `ToolRegistry` (`RustCoreClient`) and `CodebaseIndexer` |
+| **MCP Client** | `packages/mcp-client`, `apps/extension-host` | **Tested** (live child-process stdio + mock HTTP) | JSON-RPC 2.0 stdio and HTTP transports, `tools/list` schema registration, default `ask` permission enforcement, execution logging, timeout & disconnect cleanup |
+| **Integration, Evals & Playwright E2E** | `tests/integration`, `tests/agent-evals`, `tests/e2e` | **Tested** & **Verified** | Real TCP loopback provider tests, traversal/injection/credential security tests, runnable scripted multi-file benchmark tasks, and Playwright headless Chrome E2E workflow against live `apps/ai-sidebar-ui` + `apps/ai-engine` |
+| **Desktop Fallback** | `apps/desktop` | **Legacy / Experimental** | Standalone Electron + Monaco prototype packaged to `release/BrexCode-win32-x64/BrexCode.exe`; retained only as lightweight fallback |

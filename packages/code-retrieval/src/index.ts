@@ -1,12 +1,43 @@
+import path from 'node:path';
 import type { BrexCodeDatabase } from '@brexcode/database';
 import type { RetrievalQuery, RetrievalResult } from '@brexcode/shared-types';
 
 export interface HybridRetrievalOptions {
   queryEmbedding?: number[];
+  activeFileContent?: string;
+  embedQuery?: (text: string, signal?: AbortSignal) => Promise<number[] | undefined>;
+  signal?: AbortSignal;
 }
 
 /**
- * Combines lexical (SQLite FTS5), structural (symbol lookup), and semantic
+ * Extracts local relative module import candidates from source text
+ * (e.g. `./auth` from `src/login.ts` -> `src/auth.ts`, `src/auth/index.ts`, etc.).
+ */
+export function resolveRelativeImportCandidates(activeFilePath: string, content: string): string[] {
+  const dir = path.posix.dirname(activeFilePath.replace(/\\/g, '/'));
+  const specs = new Set<string>();
+
+  const importRegex = /(?:from|require\(|import\()\s*['"](\.[^'"]+)['"]/g;
+  for (const match of content.matchAll(importRegex)) {
+    if (match[1]) specs.add(match[1]);
+  }
+
+  const candidates: string[] = [];
+  for (const spec of specs) {
+    const clean = spec.replace(/\.(js|jsx|mjs|cjs)$/, '');
+    const joined = path.posix.normalize(path.posix.join(dir, clean));
+    if (joined.startsWith('..')) continue;
+    for (const ext of ['.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx', '/index.js', '.py', '.rs']) {
+      candidates.push(joined.endsWith(ext) ? joined : `${joined}${ext}`);
+    }
+    candidates.push(path.posix.normalize(path.posix.join(dir, spec)));
+  }
+
+  return Array.from(new Set(candidates));
+}
+
+/**
+ * Combines lexical (SQLite FTS5), structural (symbol & dependency lookup), and semantic
  * (vector cosine similarity) signals into a single deduplicated ranking.
  */
 export class HybridRetriever {
@@ -43,7 +74,18 @@ export class HybridRetriever {
       }
     }
 
-    // 4. Boost chunks belonging to the active editor file
+    // 4. Dependency-aware boost for local modules imported by active file
+    if (query.activeFilePath && options?.activeFileContent) {
+      const depPaths = resolveRelativeImportCandidates(query.activeFilePath, options.activeFileContent);
+      for (const depPath of depPaths.slice(0, 12)) {
+        const depChunks = this.db.getChunksByRelativePath(query.workspaceId, depPath, 3);
+        for (const chunk of depChunks) {
+          upsertResult(merged, chunk, 0.55, 'structural');
+        }
+      }
+    }
+
+    // 5. Boost chunks belonging to the active editor file
     if (query.activeFilePath) {
       const normalizedActive = query.activeFilePath.replace(/\\/g, '/');
       for (const entry of merged.values()) {
@@ -59,6 +101,18 @@ export class HybridRetriever {
     return Array.from(merged.values())
       .sort((a, b) => b.score - a.score)
       .slice(0, limit);
+  }
+
+  async retrieveAsync(query: RetrievalQuery, options?: HybridRetrievalOptions): Promise<RetrievalResult[]> {
+    let queryEmbedding = options?.queryEmbedding;
+    if (!queryEmbedding && options?.embedQuery && !options.signal?.aborted) {
+      try {
+        queryEmbedding = await options.embedQuery(query.query, options.signal);
+      } catch {
+        // Proceed with lexical + structural retrieval if embedding service is offline
+      }
+    }
+    return this.retrieve(query, { ...options, queryEmbedding });
   }
 }
 

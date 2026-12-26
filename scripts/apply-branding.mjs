@@ -25,6 +25,8 @@ const mergedProduct = {
     ...(Array.isArray(brandProduct.builtInExtensions) ? brandProduct.builtInExtensions : []),
   ],
 };
+delete mergedProduct.webviewContentExternalBaseUrlTemplate;
+delete mergedProduct.trustedExtensionAuthAccess;
 
 fs.writeFileSync(upstreamProductPath, JSON.stringify(mergedProduct, null, 2) + '\n', 'utf8');
 
@@ -33,11 +35,20 @@ const extTarget = path.join(codeOssDir, 'extensions', 'brexcode-ai');
 fs.rmSync(extTarget, { recursive: true, force: true });
 fs.mkdirSync(extTarget, { recursive: true });
 
-for (const item of ['package.json', 'dist', 'media', 'themes']) {
+for (const item of ['dist', 'media', 'themes']) {
   const src = path.join(extSource, item);
   if (fs.existsSync(src)) {
     fs.cpSync(src, path.join(extTarget, item), { recursive: true });
   }
+}
+
+const extPkgPath = path.join(extSource, 'package.json');
+if (fs.existsSync(extPkgPath)) {
+  const extPkg = JSON.parse(fs.readFileSync(extPkgPath, 'utf8'));
+  delete extPkg.dependencies;
+  delete extPkg.devDependencies;
+  delete extPkg.scripts;
+  fs.writeFileSync(path.join(extTarget, 'package.json'), JSON.stringify(extPkg, null, 2) + '\n', 'utf8');
 }
 
 const iconSrc = path.join(repoRoot, 'resources', 'icons', 'brexcode-logo.svg');

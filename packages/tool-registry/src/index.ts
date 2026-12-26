@@ -9,6 +9,9 @@ import type {
   ToolCallResult,
   ToolDefinition,
 } from '@brexcode/shared-types';
+import { RustCoreClient } from './rust-bridge.js';
+
+export * from './rust-bridge.js';
 
 export interface ToolAuditEntry {
   id: string;
@@ -31,6 +34,10 @@ export interface ToolExecutionContext {
   applyWritesImmediately?: boolean;
   searchHandler?: (query: string, limit?: number) => Promise<string>;
   symbolHandler?: (symbol: string) => Promise<string>;
+  diagnosticsHandler?: (relativePath?: string) => Promise<string>;
+  externalTools?: ToolDefinition[];
+  externalToolExecutor?: (call: ToolCallRequest, approved: boolean) => Promise<ToolCallResult>;
+  rustClient?: RustCoreClient;
 }
 
 const SECRET_FILE_PATTERNS = [/^\.env($|\.)/i, /\.(pem|key|pfx|p12)$/i];
@@ -259,6 +266,20 @@ export const BUILTIN_TOOLS: ToolDefinition[] = [
     maxOutputBytes: 65536,
   },
   {
+    name: 'get_diagnostics',
+    description: 'Retrieve IDE diagnostics and TypeScript/Rust compiler errors in the workspace.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'Optional relative file path filter' },
+      },
+      additionalProperties: false,
+    },
+    defaultPolicy: 'allow',
+    timeoutMs: 30000,
+    maxOutputBytes: 32768,
+  },
+  {
     name: 'run_tests',
     description: 'Run the workspace test command subject to permission policy.',
     parameters: {
@@ -308,7 +329,9 @@ export class ToolRegistry {
 
   async execute(call: ToolCallRequest, ctx: ToolExecutionContext): Promise<ToolCallResult> {
     const started = Date.now();
-    const def = this.definitions.get(call.name);
+    const def =
+      this.definitions.get(call.name) ??
+      ctx.externalTools?.find((t) => t.name === call.name);
     if (!def) {
       return {
         toolCallId: call.id,
@@ -341,6 +364,12 @@ export class ToolRegistry {
         output: `Approval required before running tool "${call.name}".`,
       };
       this.recordAudit(ctx, call, policy, false, res, started);
+      return res;
+    }
+
+    if (!this.definitions.has(call.name) && ctx.externalToolExecutor) {
+      const res = await ctx.externalToolExecutor(call, isApproved);
+      this.recordAudit(ctx, call, policy, isApproved, res, started, res.ok ? undefined : res.output);
       return res;
     }
 
@@ -464,10 +493,17 @@ export class ToolRegistry {
 
       case 'search_code': {
         const query = String(args.query ?? '');
+        const limit = Number(args.limit ?? 20);
         if (ctx.searchHandler) {
-          return ctx.searchHandler(query, Number(args.limit ?? 20));
+          return ctx.searchHandler(query, limit);
         }
-        return simpleWorkspaceSearch(ctx.workspaceRoot, query, Number(args.limit ?? 20));
+        const rustHits = ctx.rustClient?.searchWorkspace(ctx.workspaceRoot, query, limit);
+        if (rustHits) {
+          return rustHits.length > 0
+            ? rustHits.map((h) => `${h.relativePath}:${h.lineNumber}: ${h.lineText}`).join('\n')
+            : 'No matches found.';
+        }
+        return simpleWorkspaceSearch(ctx.workspaceRoot, query, limit);
       }
 
       case 'find_symbol': {
@@ -480,12 +516,28 @@ export class ToolRegistry {
 
       case 'git_diff': {
         const staged = Boolean(args.staged);
+        const rustDiff = ctx.rustClient?.gitDiff(ctx.workspaceRoot, staged);
+        if (rustDiff !== undefined) {
+          return rustDiff.trim() || '(no output)';
+        }
         return runGuardedSubprocess(
           'git',
           staged ? ['diff', '--cached'] : ['diff'],
           ctx.workspaceRoot,
           def.timeoutMs
         );
+      }
+
+      case 'get_diagnostics': {
+        const targetPath = args.path ? resolveWorkspacePath(ctx.workspaceRoot, String(args.path)).relativePath : undefined;
+        const outputs: string[] = [];
+        if (ctx.diagnosticsHandler) {
+          const ideDiags = await ctx.diagnosticsHandler(targetPath);
+          if (ideDiags.trim()) outputs.push(ideDiags.trim());
+        }
+        const compilerDiags = await collectCompilerDiagnostics(ctx.workspaceRoot, def.timeoutMs);
+        if (compilerDiags.trim()) outputs.push(compilerDiags.trim());
+        return outputs.join('\n') || 'No errors or compiler diagnostics found.';
       }
 
       case 'run_tests': {
@@ -622,6 +674,77 @@ async function runGuardedSubprocess(
       } else {
         resolve(combined || '(no output)');
       }
+    });
+  });
+}
+
+async function collectCompilerDiagnostics(workspaceRoot: string, timeoutMs: number): Promise<string> {
+  const reports: string[] = [];
+  if (fs.existsSync(path.join(workspaceRoot, 'tsconfig.json'))) {
+    const localTsc = findLocalBinary(workspaceRoot, process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
+    if (localTsc) {
+      const res = await runCaptureSubprocess(localTsc, ['--noEmit', '--pretty', 'false'], workspaceRoot, timeoutMs);
+      const output = [res.stdout.trim(), res.stderr.trim()].filter(Boolean).join('\n');
+      reports.push(output ? `[TypeScript diagnostics]\n${output}` : '[TypeScript diagnostics] 0 errors');
+    }
+  }
+  if (fs.existsSync(path.join(workspaceRoot, 'Cargo.toml'))) {
+    const res = await runCaptureSubprocess('cargo', ['check', '--message-format=short'], workspaceRoot, timeoutMs);
+    const output = [res.stdout.trim(), res.stderr.trim()].filter(Boolean).join('\n');
+    if (res.code !== 0 && output) {
+      reports.push(`[Rust cargo check diagnostics]\n${output}`);
+    } else if (res.code === 0) {
+      reports.push('[Rust cargo check] 0 errors');
+    }
+  }
+  return reports.join('\n\n');
+}
+
+function findLocalBinary(startDir: string, binName: string): string | undefined {
+  let current = path.resolve(startDir);
+  for (let i = 0; i < 6; i += 1) {
+    const candidate = path.join(current, 'node_modules', '.bin', binName);
+    if (fs.existsSync(candidate)) return candidate;
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return undefined;
+}
+
+async function runCaptureSubprocess(
+  executable: string,
+  args: string[],
+  cwd: string,
+  timeoutMs: number
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(executable, args, {
+      cwd,
+      env: sanitizedEnv(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: process.platform === 'win32' && executable.endsWith('.cmd'),
+    });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve({ code: -1, stdout, stderr: `${stderr}\nTimed out after ${timeoutMs}ms` });
+    }, timeoutMs);
+
+    child.stdout.on('data', (c) => {
+      stdout += c.toString();
+    });
+    child.stderr.on('data', (c) => {
+      stderr += c.toString();
+    });
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ code: -1, stdout, stderr: err.message });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code: code ?? -1, stdout, stderr });
     });
   });
 }

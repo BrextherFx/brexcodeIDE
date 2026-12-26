@@ -10,7 +10,10 @@ pub struct ResolvedWorkspacePath {
 }
 
 /// Resolves a candidate path strictly inside `workspace_root`, rejecting traversal and symlink escapes.
-pub fn resolve_workspace_path(workspace_root: &Path, target: &Path) -> io::Result<ResolvedWorkspacePath> {
+pub fn resolve_workspace_path(
+    workspace_root: &Path,
+    target: &Path,
+) -> io::Result<ResolvedWorkspacePath> {
     let canonical_root = fs::canonicalize(workspace_root)?;
     let joined = if target.is_absolute() {
         target.to_path_buf()
@@ -25,14 +28,20 @@ pub fn resolve_workspace_path(workspace_root: &Path, target: &Path) -> io::Resul
             missing_suffix.push(name.to_os_string());
         }
         if !existing.pop() {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "no existing ancestor"));
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "no existing ancestor",
+            ));
         }
     }
 
     let mut canonical_target = fs::canonicalize(&existing)?;
     for part in missing_suffix.into_iter().rev() {
         if part == ".." || part == "." {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "invalid relative segment"));
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "invalid relative segment",
+            ));
         }
         canonical_target.push(part);
     }

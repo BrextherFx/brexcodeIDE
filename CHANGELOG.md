@@ -2,18 +2,17 @@
 
 All notable changes to BrexCode AI are documented in this file.
 
-## [Unreleased]
+## [0.1.0-alpha.2] - 2026-12-26
 
 ### Added
-- Root governance and architecture documentation: `PROJECT_STATUS.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md` (technical discovery and baseline audit against the Master Development Prompt).
-- Phase 1 hardening (`P1-01`, `P1-02`): SQLite `schema_migrations`, `runInTransaction`, `patch_snapshots` + `/patches/rollback`, `backupTo` (`VACUUM INTO`), constant-time Bearer token auth on `apps/ai-engine` wired into `apps/brexcode-extension` and `apps/desktop`, `cargo clippy` check in CI, and tag `1.112.0` alignment in `scripts/setup-code-oss.sh`.
-- Primary Code OSS IDE integration: hydrated and branded `upstream/code-oss` (`1.112.0`), added `scripts/prepare-code-oss-win.mjs` (VS 2026 / `node-gyp@13.2.0` native addon build pipeline) and `scripts/launch-code-oss.ps1`, compiled `upstream/code-oss` with `0 errors`, and launched `upstream/code-oss/.build/electron/BrexCode.exe` (`BrexCode AI Dev`).
+- **Phase 1 & 2 Cleanup**: Workspace linter (`scripts/lint.mjs`, `pnpm lint`), `configurationDefaults` setting `BrexCode Dark` and suppressing built-in GitHub Copilot chat UI, relocation of `BREXCODE AI` into Code OSS Secondary Side Bar (`Ctrl+L`), complete Phase 1-6 architecture documentation under `docs/`, and removal of Microsoft CDN/Copilot auth stubs during `scripts/apply-branding.mjs`.
+- **Phase 3 AI Infrastructure & UI**: OS credential vault (`OsSecureCredentialStore`: Windows DPAPI over stdin + Linux `secret-tool`), HTTP `429`/`5xx` exponential retry/backoff, request timeouts, connection probes (`POST /models/test`), fallback model routing, credential status endpoint (`GET /credentials/status`), conversation lifecycle (`GET/DELETE /conversations/*`), `@file` workspace picker, Markdown code copy cards (`MarkdownMessage`), `ModelSettingsPanel`, and `ConversationDrawer`.
+- **Phase 4 Codebase Intelligence & Rust Worker**: Compiled Rust CLI worker binary `crates/brexcode-core` integrated via `RustCoreClient`, real `@vscode/tree-sitter-wasm` AST symbol & import parsing across TypeScript/TSX/JS/Rust/Python/Go/CSS, cancellable `indexWorkspaceAsync` with embedding model-version tracking (`0003_sessions_and_embeddings`), dependency-aware retrieval (`HybridRetriever.retrieveAsync`), and `.brexcoderules` + token-budgeted `ContextBuilder`.
+- **Phase 5 Autonomous Agent & Diagnostics**: `get_diagnostics` (`vscode.languages` + `tsc` + `cargo check`), pre-edit SQLite `patch_snapshots` creation + UI rollback button, Planner/Researcher/Coder/Debugger/Reviewer/Tester stages, loop & consecutive-failure guards, and verified patch lifecycle tracking.
+- **Phase 6 Advanced Features**: Low-latency `POST /autocomplete` + VS Code `InlineCompletionItemProvider`, `POST /git/intelligence` + commands (`brexcode.explainDiff`, `brexcode.generateCommitMessage`, `brexcode.reviewChanges`), live stdio + HTTP JSON-RPC 2.0 `McpClientRegistry` wired into `ai-engine`, and bounded `AgentOrchestrator.runParallel`.
+- **Phase 7 Security, Tests, Evals & Packaging**: Loopback TCP mock provider & security boundary test suite (`tests/integration`), runnable multi-task benchmark evals (`tests/agent-evals`), Playwright Chrome UI + engine E2E tests (`tests/e2e`), Windows/Linux release workflow (`.github/workflows/release.yml`), and verified standalone portable Code OSS build (`upstream/VSCode-win32-x64/BrexCode.exe`).
 
 ## [0.1.0-alpha.1] - 2026-12-26
 
 ### Added
-- Monorepo foundation (`pnpm` + Turborepo + Cargo workspace) and GitHub Actions CI skeleton (`cebd095`).
-- Core TypeScript packages: `shared-types`, `config`, `database` (SQLite via `node:sqlite` + FTS5 + cosine vector store), `model-providers` (LM Studio, Ollama, OpenAI, Anthropic, Gemini), `tool-registry`, `codebase-indexer`, `code-retrieval`, `agent-core`, `mcp-client`, `ui-components`.
-- Six Rust crates: `security`, `filesystem`, `indexing`, `search`, `process-manager`, `git-engine`.
-- AI orchestration server (`apps/ai-engine`), built-in Code OSS extension (`apps/brexcode-extension`), React/Tailwind sidebar webview (`apps/ai-sidebar-ui`), and Code OSS setup/branding/packaging scripts (`6879c50`).
-- Standalone Electron desktop IDE (`apps/desktop`) with Monaco Editor, workspace explorer, guarded terminal, embedded AI engine, and Windows `@electron/packager` build (`release/BrexCode-win32-x64/BrexCode.exe`) (`fd435af`).
+- Initial monorepo foundation (`pnpm` + Turborepo + Cargo workspace), SQLite core schema (`0001..0002`), bearer auth in `apps/ai-engine`, initial `apps/brexcode-extension` Code OSS integration, and experimental `apps/desktop` Electron prototype.

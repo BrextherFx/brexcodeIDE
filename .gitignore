@@ -13,6 +13,7 @@ target/
 
 # Upstream Code OSS fork (managed as separate tree/submodule)
 upstream/code-oss/
+upstream/VSCode-*/
 apps/brexcode-extension/media/
 apps/brexcode-extension/themes/
 

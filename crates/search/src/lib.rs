@@ -12,7 +12,11 @@ pub struct SearchHit {
 }
 
 /// Searches workspace files case-insensitively while skipping secret content.
-pub fn search_workspace(workspace_root: &Path, query: &str, limit: usize) -> io::Result<Vec<SearchHit>> {
+pub fn search_workspace(
+    workspace_root: &Path,
+    query: &str,
+    limit: usize,
+) -> io::Result<Vec<SearchHit>> {
     let needle = query.trim().to_ascii_lowercase();
     if needle.is_empty() || limit == 0 {
         return Ok(Vec::new());
@@ -58,8 +62,16 @@ mod tests {
         let base = std::env::temp_dir().join(format!("brexcode-search-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
-        fs::write(base.join("router.ts"), "export function loginHandler() {}\n").unwrap();
-        fs::write(base.join("leak.txt"), "-----BEGIN PRIVATE KEY-----\nloginHandler\n").unwrap();
+        fs::write(
+            base.join("router.ts"),
+            "export function loginHandler() {}\n",
+        )
+        .unwrap();
+        fs::write(
+            base.join("leak.txt"),
+            "-----BEGIN PRIVATE KEY-----\nloginHandler\n",
+        )
+        .unwrap();
 
         let hits = search_workspace(&base, "loginHandler", 10).unwrap();
         assert_eq!(hits.len(), 1);

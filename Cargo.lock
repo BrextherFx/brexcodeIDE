@@ -3,6 +3,17 @@
 version = 4
 
 [[package]]
+name = "brexcode-core"
+version = "0.1.0"
+dependencies = [
+ "brexcode-filesystem",
+ "brexcode-git-engine",
+ "brexcode-indexing",
+ "brexcode-search",
+ "brexcode-security",
+]
+
+[[package]]
 name = "brexcode-filesystem"
 version = "0.1.0"
 dependencies = [

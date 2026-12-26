@@ -5,6 +5,7 @@ import type {
   EmbeddingRequest,
   EmbeddingResponse,
   ModelConfig,
+  ProviderCapabilities,
   ProviderKind,
   StreamChunk,
 } from '@brexcode/shared-types';
@@ -12,6 +13,70 @@ import type {
 export interface ProviderCallOptions {
   apiKey?: string;
   fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  maxRetries?: number;
+  retryDelayMs?: number;
+}
+
+const PROVIDER_CAPABILITY_TABLE: Record<ProviderKind, ProviderCapabilities> = {
+  lmstudio: { streaming: true, toolCalling: true, embeddings: true },
+  ollama: { streaming: true, toolCalling: true, embeddings: true },
+  'openai-compatible': { streaming: true, toolCalling: true, embeddings: true },
+  openai: { streaming: true, toolCalling: true, embeddings: true },
+  anthropic: { streaming: true, toolCalling: true, embeddings: false },
+  gemini: { streaming: true, toolCalling: true, embeddings: true },
+};
+
+export function getProviderCapabilities(kind: ProviderKind): ProviderCapabilities {
+  return { ...PROVIDER_CAPABILITY_TABLE[kind] };
+}
+
+const RETRYABLE_HTTP_STATUS = new Set([429, 500, 502, 503, 504]);
+
+export async function fetchWithRetry(
+  fetchFn: typeof fetch,
+  url: string,
+  init: RequestInit,
+  options?: Pick<ProviderCallOptions, 'timeoutMs' | 'maxRetries' | 'retryDelayMs'>
+): Promise<Response> {
+  const maxRetries = options?.maxRetries ?? 2;
+  const baseDelayMs = options?.retryDelayMs ?? 150;
+  const timeoutMs = options?.timeoutMs ?? 60_000;
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    if (init.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const controller = new AbortController();
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(new Error(`Request timed out after ${timeoutMs}ms`)), timeoutMs) : undefined;
+    const onParentAbort = () => controller.abort(init.signal?.reason);
+    init.signal?.addEventListener('abort', onParentAbort, { once: true });
+
+    try {
+      const response = await fetchFn(url, { ...init, signal: controller.signal });
+      if (!RETRYABLE_HTTP_STATUS.has(response.status) || attempt === maxRetries) {
+        return response;
+      }
+      lastError = new Error(`HTTP ${response.status}`);
+    } catch (err) {
+      if (init.signal?.aborted || (err instanceof Error && err.name === 'AbortError' && !controller.signal.aborted)) {
+        throw err;
+      }
+      lastError = err;
+      if (attempt === maxRetries) {
+        throw err;
+      }
+    } finally {
+      if (timer) clearTimeout(timer);
+      init.signal?.removeEventListener('abort', onParentAbort);
+    }
+
+    await new Promise((r) => setTimeout(r, baseDelayMs * 2 ** attempt));
+  }
+
+  throw lastError instanceof Error ? lastError : new Error('Provider request failed after retries');
 }
 
 export interface ModelProvider {

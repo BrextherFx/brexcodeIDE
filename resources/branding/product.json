@@ -13,8 +13,11 @@
   "win32ShellNameShort": "B&rexCode",
   "darwinBundleIdentifier": "ai.brexcode.desktop",
   "linuxIconName": "brexcode",
-  "reportIssueUrl": "https://github.com/brexcode/brexcode/issues",
+  "reportIssueUrl": "https://github.com/BrextherFx/brexcodeIDE/issues",
   "urlProtocol": "brexcode",
+  "serverApplicationName": "brexcode-server",
+  "serverDataFolderName": ".brexcode-server",
+  "tunnelApplicationName": "brexcode-tunnel",
   "extensionsGallery": {
     "serviceUrl": "https://open-vsx.org/vscode/gallery",
     "itemUrl": "https://open-vsx.org/vscode/item",

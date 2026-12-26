@@ -11,6 +11,7 @@ import type {
 } from '@brexcode/shared-types';
 import {
   collectStreamToResponse,
+  fetchWithRetry,
   type ModelProvider,
   parseSseStream,
   type ProviderCallOptions,
@@ -45,10 +46,12 @@ export class OpenAICompatibleProvider implements ModelProvider {
   ): Promise<DiscoveredModel[]> {
     const fetchFn = options?.fetchImpl ?? fetch;
     const baseUrl = this.resolveBaseUrl(config.baseUrl);
-    const res = await fetchFn(`${baseUrl}/models`, {
-      method: 'GET',
-      headers: this.buildHeaders(options?.apiKey),
-    });
+    const res = await fetchWithRetry(
+      fetchFn,
+      `${baseUrl}/models`,
+      { method: 'GET', headers: this.buildHeaders(options?.apiKey) },
+      { timeoutMs: options?.timeoutMs ?? 15_000, maxRetries: options?.maxRetries ?? 1, retryDelayMs: options?.retryDelayMs }
+    );
     if (!res.ok) {
       throw new Error(`Failed to list models (${res.status}): ${await res.text()}`);
     }
@@ -71,7 +74,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       model: config.modelId,
       stream: true,
       messages: request.messages.map(toOpenAiMessage),
-      temperature: request.temperature ?? 0.2,
+      temperature: request.temperature ?? config.temperature ?? 0.2,
     };
     if (request.maxTokens ?? config.maxOutputTokens) {
       body.max_tokens = request.maxTokens ?? config.maxOutputTokens;
@@ -87,12 +90,17 @@ export class OpenAICompatibleProvider implements ModelProvider {
       }));
     }
 
-    const res = await fetchFn(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: this.buildHeaders(options?.apiKey),
-      body: JSON.stringify(body),
-      signal: request.signal,
-    });
+    const res = await fetchWithRetry(
+      fetchFn,
+      `${baseUrl}/chat/completions`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(options?.apiKey),
+        body: JSON.stringify(body),
+        signal: request.signal,
+      },
+      { timeoutMs: config.timeoutMs ?? options?.timeoutMs, maxRetries: options?.maxRetries, retryDelayMs: options?.retryDelayMs }
+    );
 
     if (!res.ok || !res.body) {
       throw new Error(`${this.kind} chat request failed (${res.status}): ${await res.text()}`);
@@ -186,12 +194,17 @@ export class OpenAICompatibleProvider implements ModelProvider {
   ): Promise<EmbeddingResponse> {
     const fetchFn = options?.fetchImpl ?? fetch;
     const baseUrl = this.resolveBaseUrl(config.baseUrl);
-    const res = await fetchFn(`${baseUrl}/embeddings`, {
-      method: 'POST',
-      headers: this.buildHeaders(options?.apiKey),
-      body: JSON.stringify({ model: config.modelId, input: request.texts }),
-      signal: request.signal,
-    });
+    const res = await fetchWithRetry(
+      fetchFn,
+      `${baseUrl}/embeddings`,
+      {
+        method: 'POST',
+        headers: this.buildHeaders(options?.apiKey),
+        body: JSON.stringify({ model: config.modelId, input: request.texts }),
+        signal: request.signal,
+      },
+      { timeoutMs: config.timeoutMs ?? options?.timeoutMs, maxRetries: options?.maxRetries, retryDelayMs: options?.retryDelayMs }
+    );
     if (!res.ok) {
       throw new Error(`${this.kind} embeddings failed (${res.status}): ${await res.text()}`);
     }

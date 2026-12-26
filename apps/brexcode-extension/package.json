@@ -22,8 +22,15 @@
   },
   "main": "./dist/extension.js",
   "contributes": {
+    "configurationDefaults": {
+      "workbench.colorTheme": "BrexCode Dark",
+      "chat.disableAIFeatures": true,
+      "chat.commandCenter.enabled": false,
+      "workbench.secondarySideBar.defaultVisibility": "visibleInWorkspace",
+      "editor.inlineSuggest.enabled": true
+    },
     "viewsContainers": {
-      "activitybar": [
+      "secondarySidebar": [
         {
           "id": "brexcode",
           "title": "BrexCode AI",
@@ -56,6 +63,18 @@
       {
         "command": "brexcode.indexWorkspace",
         "title": "BrexCode: Index Workspace"
+      },
+      {
+        "command": "brexcode.explainDiff",
+        "title": "BrexCode: Explain Git Diff"
+      },
+      {
+        "command": "brexcode.generateCommitMessage",
+        "title": "BrexCode: Generate Git Commit Message"
+      },
+      {
+        "command": "brexcode.reviewChanges",
+        "title": "BrexCode: Review Changed Files"
       }
     ],
     "keybindings": [

@@ -175,4 +175,14 @@ for (const rel of subDirs) {
   });
 }
 
+// Strip non-win32-x64 native prebuilds so rcedit.exe can stamp all packaged PE binaries
+const ptyPrebuildsDir = path.join(nodeModulesDir, 'node-pty', 'prebuilds');
+if (fs.existsSync(ptyPrebuildsDir)) {
+  for (const dirName of fs.readdirSync(ptyPrebuildsDir)) {
+    if (dirName !== 'win32-x64') {
+      fs.rmSync(path.join(ptyPrebuildsDir, dirName), { recursive: true, force: true });
+    }
+  }
+}
+
 console.log('[BrexCode] Windows Code OSS native & subpackage preparation complete.');

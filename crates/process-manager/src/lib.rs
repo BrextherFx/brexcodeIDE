@@ -32,7 +32,15 @@ pub fn run_guarded_process(
 
     let mut cmd = Command::new(program);
     cmd.args(args).current_dir(workspace_root).env_clear();
-    for key in ["PATH", "Path", "HOME", "USERPROFILE", "SystemRoot", "TEMP", "TMP"] {
+    for key in [
+        "PATH",
+        "Path",
+        "HOME",
+        "USERPROFILE",
+        "SystemRoot",
+        "TEMP",
+        "TMP",
+    ] {
         if let Ok(val) = std::env::var(key) {
             cmd.env(key, val);
         }

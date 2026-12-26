@@ -10,6 +10,7 @@ import type {
 } from '@brexcode/shared-types';
 import {
   collectStreamToResponse,
+  fetchWithRetry,
   type ModelProvider,
   parseNdjsonStream,
   type ProviderCallOptions,
@@ -27,7 +28,12 @@ export class OllamaProvider implements ModelProvider {
     options?: ProviderCallOptions
   ): Promise<DiscoveredModel[]> {
     const fetchFn = options?.fetchImpl ?? fetch;
-    const res = await fetchFn(`${this.resolveBaseUrl(config.baseUrl)}/api/tags`, { method: 'GET' });
+    const res = await fetchWithRetry(
+      fetchFn,
+      `${this.resolveBaseUrl(config.baseUrl)}/api/tags`,
+      { method: 'GET' },
+      { timeoutMs: options?.timeoutMs ?? 15_000, maxRetries: options?.maxRetries ?? 1, retryDelayMs: options?.retryDelayMs }
+    );
     if (!res.ok) {
       throw new Error(`Ollama /api/tags failed (${res.status}): ${await res.text()}`);
     }
@@ -50,8 +56,11 @@ export class OllamaProvider implements ModelProvider {
       stream: true,
       messages: request.messages.map(toOllamaMessage),
       options: {
-        temperature: request.temperature ?? 0.2,
+        temperature: request.temperature ?? config.temperature ?? 0.2,
         num_ctx: config.contextWindow,
+        ...(request.maxTokens ?? config.maxOutputTokens
+          ? { num_predict: request.maxTokens ?? config.maxOutputTokens }
+          : {}),
       },
     };
     if (request.tools && request.tools.length > 0) {
@@ -65,12 +74,17 @@ export class OllamaProvider implements ModelProvider {
       }));
     }
 
-    const res = await fetchFn(`${this.resolveBaseUrl(config.baseUrl)}/api/chat`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: request.signal,
-    });
+    const res = await fetchWithRetry(
+      fetchFn,
+      `${this.resolveBaseUrl(config.baseUrl)}/api/chat`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: request.signal,
+      },
+      { timeoutMs: config.timeoutMs ?? options?.timeoutMs, maxRetries: options?.maxRetries, retryDelayMs: options?.retryDelayMs }
+    );
     if (!res.ok || !res.body) {
       throw new Error(`Ollama chat failed (${res.status}): ${await res.text()}`);
     }
@@ -140,12 +154,17 @@ export class OllamaProvider implements ModelProvider {
     options?: ProviderCallOptions
   ): Promise<EmbeddingResponse> {
     const fetchFn = options?.fetchImpl ?? fetch;
-    const res = await fetchFn(`${this.resolveBaseUrl(config.baseUrl)}/api/embed`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: config.modelId, input: request.texts }),
-      signal: request.signal,
-    });
+    const res = await fetchWithRetry(
+      fetchFn,
+      `${this.resolveBaseUrl(config.baseUrl)}/api/embed`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model: config.modelId, input: request.texts }),
+        signal: request.signal,
+      },
+      { timeoutMs: config.timeoutMs ?? options?.timeoutMs, maxRetries: options?.maxRetries, retryDelayMs: options?.retryDelayMs }
+    );
     if (!res.ok) {
       throw new Error(`Ollama embed failed (${res.status}): ${await res.text()}`);
     }

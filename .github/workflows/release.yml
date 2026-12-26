@@ -1,0 +1,79 @@
+name: Release Builds (Windows & Linux)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.29.0'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: cargo build --bin brexcode-core --release
+      - name: Hydrate & compile Code OSS
+        shell: pwsh
+        run: |
+          .\scripts\setup-code-oss.ps1
+          Push-Location upstream\code-oss
+          npm ci --maxsockets=4 --fetch-retries=8
+          Pop-Location
+          pnpm codeoss:brand
+          Push-Location upstream\code-oss
+          npm run compile
+          npm run gulp vscode-win32-x64-min
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brexcode-win32-x64
+          path: upstream/VSCode-win32-x64
+
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.29.0'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config python3 python3-setuptools \
+            libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev libgtk-3-dev \
+            libnss3 libxss1 libgbm1 rpm fakeroot
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: cargo build --bin brexcode-core --release
+      - name: Hydrate, compile, and package Linux (.deb / .rpm / portable)
+        run: |
+          bash scripts/setup-code-oss.sh
+          cd upstream/code-oss
+          npm ci --maxsockets=4 --fetch-retries=8
+          cd ../..
+          pnpm codeoss:brand
+          cd upstream/code-oss
+          npm run compile
+          npm run gulp vscode-linux-x64-min
+          npm run gulp vscode-linux-x64-build-deb
+          npm run gulp vscode-linux-x64-build-rpm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brexcode-linux-x64
+          path: |
+            upstream/VSCode-linux-x64
+            upstream/code-oss/.build/linux/deb/amd64/deb/*.deb
+            upstream/code-oss/.build/linux/rpm/x86_64/*.rpm

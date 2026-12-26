@@ -9,6 +9,7 @@ import type {
 } from '@brexcode/shared-types';
 import {
   collectStreamToResponse,
+  fetchWithRetry,
   type ModelProvider,
   parseSseStream,
   type ProviderCallOptions,
@@ -32,9 +33,11 @@ export class GeminiProvider implements ModelProvider {
       ];
     }
     const fetchFn = options.fetchImpl ?? fetch;
-    const res = await fetchFn(
+    const res = await fetchWithRetry(
+      fetchFn,
       `${this.resolveBaseUrl(config.baseUrl)}/models?key=${encodeURIComponent(options.apiKey)}`,
-      { method: 'GET' }
+      { method: 'GET' },
+      { timeoutMs: options?.timeoutMs ?? 15_000, maxRetries: options?.maxRetries ?? 1, retryDelayMs: options?.retryDelayMs }
     );
     if (!res.ok) {
       throw new Error(`Gemini listModels failed (${res.status}): ${await res.text()}`);
@@ -92,7 +95,7 @@ export class GeminiProvider implements ModelProvider {
     const body: Record<string, unknown> = {
       contents,
       generationConfig: {
-        temperature: request.temperature ?? 0.2,
+        temperature: request.temperature ?? config.temperature ?? 0.2,
         ...(request.maxTokens ?? config.maxOutputTokens
           ? { maxOutputTokens: request.maxTokens ?? config.maxOutputTokens }
           : {}),
@@ -116,12 +119,17 @@ export class GeminiProvider implements ModelProvider {
     };
 
     const url = `${this.resolveBaseUrl(config.baseUrl)}/models/${encodeURIComponent(config.modelId)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(options.apiKey)}`;
-    const res = await fetchFn(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: request.signal,
-    });
+    const res = await fetchWithRetry(
+      fetchFn,
+      url,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: request.signal,
+      },
+      { timeoutMs: config.timeoutMs ?? options?.timeoutMs, maxRetries: options?.maxRetries, retryDelayMs: options?.retryDelayMs }
+    );
     if (!res.ok || !res.body) {
       throw new Error(`Gemini chat failed (${res.status}): ${await res.text()}`);
     }
@@ -203,12 +211,17 @@ export class GeminiProvider implements ModelProvider {
     const vectors: number[][] = [];
     for (const text of request.texts) {
       const url = `${this.resolveBaseUrl(config.baseUrl)}/models/${encodeURIComponent(config.modelId)}:embedContent?key=${encodeURIComponent(options.apiKey)}`;
-      const res = await fetchFn(url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ content: { parts: [{ text }] } }),
-        signal: request.signal,
-      });
+      const res = await fetchWithRetry(
+        fetchFn,
+        url,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ content: { parts: [{ text }] } }),
+          signal: request.signal,
+        },
+        { timeoutMs: config.timeoutMs ?? options?.timeoutMs, maxRetries: options?.maxRetries, retryDelayMs: options?.retryDelayMs }
+      );
       if (!res.ok) {
         throw new Error(`Gemini embed failed (${res.status}): ${await res.text()}`);
       }

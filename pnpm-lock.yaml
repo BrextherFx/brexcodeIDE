@@ -215,6 +215,9 @@ importers:
       '@brexcode/database':
         specifier: workspace:*
         version: link:../../packages/database
+      '@brexcode/mcp-client':
+        specifier: workspace:*
+        version: link:../../packages/mcp-client
       '@brexcode/model-providers':
         specifier: workspace:*
         version: link:../../packages/model-providers
@@ -375,6 +378,9 @@ importers:
       '@brexcode/shared-types':
         specifier: workspace:*
         version: link:../shared-types
+      '@vscode/tree-sitter-wasm':
+        specifier: 0.3.1
+        version: 0.3.1
 
   packages/config:
     dependencies:
@@ -429,9 +435,46 @@ importers:
 
   tests/agent-evals:
     dependencies:
+      '@brexcode/agent-core':
+        specifier: workspace:*
+        version: link:../../packages/agent-core
+      '@brexcode/code-retrieval':
+        specifier: workspace:*
+        version: link:../../packages/code-retrieval
+      '@brexcode/codebase-indexer':
+        specifier: workspace:*
+        version: link:../../packages/codebase-indexer
+      '@brexcode/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@brexcode/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@brexcode/model-providers':
+        specifier: workspace:*
+        version: link:../../packages/model-providers
       '@brexcode/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@brexcode/tool-registry':
+        specifier: workspace:*
+        version: link:../../packages/tool-registry
+
+  tests/e2e:
+    dependencies:
+      '@brexcode/ai-engine':
+        specifier: workspace:*
+        version: link:../../apps/ai-engine
+      '@brexcode/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@brexcode/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+    devDependencies:
+      playwright-core:
+        specifier: ^1.52.0
+        version: 1.66.1
 
   tests/integration:
     dependencies:
@@ -1258,6 +1301,9 @@ packages:
   '@vscode/diff@0.0.2-145':
     resolution: {integrity: sha512-atPcmNrAU4B8OsbrmqYlHbZREt//m8z52o400YA8uuvq3Be5wnmIhLoLqhMum7Jv7kRC0FE+m3WAUbaZF681wg==}
 
+  '@vscode/tree-sitter-wasm@0.3.1':
+    resolution: {integrity: sha512-RJFoomET6FajjG511fmQxeBQfU6M24a0aFZPqpid+ttIxanWf1VGytBG0UmsGjt07qmIPJS8U31D+aecuCucsQ==}
+
   '@xmldom/xmldom@0.9.12':
     resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
     engines: {node: '>=14.6'}
@@ -1594,6 +1640,11 @@ packages:
   picomatch@4.0.7:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
+
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   plist@3.1.1:
     resolution: {integrity: sha512-ZIfcLJC+7E7FBFnDxm9MPmt7D+DidyQ26lewieO75AdhA2ayMtsJSES0iWzqJQbcVRSrTufQoy0DR94xHue0oA==}
@@ -2507,6 +2558,8 @@ snapshots:
 
   '@vscode/diff@0.0.2-145': {}
 
+  '@vscode/tree-sitter-wasm@0.3.1': {}
+
   '@xmldom/xmldom@0.9.12': {}
 
   assertion-error@2.0.1: {}
@@ -2808,6 +2861,8 @@ snapshots:
   picocolors@1.1.1: {}
 
   picomatch@4.0.7: {}
+
+  playwright-core@1.66.1: {}
 
   plist@3.1.1:
     dependencies:

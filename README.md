@@ -1,33 +1,34 @@
 # BrexCode AI
 
-An AI-native desktop development environment for Windows and Linux built on a **Code OSS** fork, **TypeScript** AI orchestration, **React + Tailwind CSS** AI sidebar UI, **SQLite** local persistence, and **Rust** core services.
+An AI-native desktop development environment for Windows and Linux built on **Code OSS (`microsoft/vscode` 1.112.0)**, **TypeScript**, **React + Tailwind CSS**, **SQLite (`node:sqlite` + FTS5)**, **Tree-sitter WASM**, and **Rust** core services.
 
 ## Architecture Overview
 
-- `upstream/code-oss` — Separate upstream-tracked Code OSS fork (editor, workbench, explorer, integrated terminal, extension host, Git).
-- `apps/brexcode-extension` — Built-in Code OSS extension integrating the BrexCode AI panel, inline edit commands, diff previews, and RPC bridge.
-- `apps/ai-sidebar-ui` — React + TypeScript + Tailwind CSS interface rendered inside the Code OSS AI sidebar webview.
-- `apps/ai-engine` — Out-of-process TypeScript AI runtime managing conversations, agent orchestration, context retrieval, tool execution, and local/cloud model providers.
+- `upstream/code-oss` — Separate upstream-tracked Code OSS fork (editor, explorer, integrated terminal, debugging, extension host, Git, LSP).
+- `apps/brexcode-extension` — Built-in Code OSS extension contributing the secondary sidebar (`Ctrl+L` / `Ctrl+I`), inline autocomplete, `vscode.diff` review, live diagnostics forwarding, and Git Intelligence commands.
+- `apps/ai-sidebar-ui` — React + TypeScript + Tailwind CSS v4 webview interface rendered inside Code OSS with Ask/Edit/Agent modes, Markdown/code copy blocks, `@file` context attachment, conversation drawer, and Model & Credential Manager.
+- `apps/ai-engine` — Loopback HTTP/NDJSON AI runtime (`127.0.0.1:4389`) with Bearer token auth, streaming chat/agent orchestration, autocomplete, Git intelligence, and MCP server registry.
 - `apps/extension-host` — Protocol bridge and MCP host surface.
 - `packages/*` — Modular TypeScript packages (`shared-types`, `config`, `database`, `model-providers`, `tool-registry`, `codebase-indexer`, `code-retrieval`, `agent-core`, `mcp-client`, `ui-components`).
-- `crates/*` — Rust workspace (`filesystem`, `indexing`, `search`, `process-manager`, `git-engine`, `security`).
-- `resources/*` — BrexCode branding (`product.json` overlay), dark theme, SVG icons, and default system prompts.
-- `scripts/*` — Prerequisite checker, Code OSS setup/patch/branding scripts.
-- `docs/*` — Technical architecture, Code OSS licensing checklist, security policy, and roadmap.
+- `crates/*` — Rust workspace (`security`, `filesystem`, `indexing`, `search`, `process-manager`, `git-engine`, `brexcode-core` CLI binary).
+- `resources/*` — BrexCode branding (`product.json` overlay), `BrexCode Dark` theme, SVG/ICO icons, and prompts.
+- `tests/*` — Unit tests per package, `tests/integration` (TCP mock providers & security boundaries), `tests/agent-evals`, and `tests/e2e` (Playwright UI & engine workflow).
+- `docs/*` — [Windows Build](docs/BUILD_WINDOWS.md), [Linux Build](docs/BUILD_LINUX.md), [AI Architecture](docs/AI_ARCHITECTURE.md), [Agent Architecture](docs/AGENT_ARCHITECTURE.md), [Model Providers](docs/MODEL_PROVIDERS.md), [Codebase Indexing](docs/CODEBASE_INDEXING.md), [MCP Integration](docs/MCP_INTEGRATION.md), and [Code OSS Licensing](docs/code-oss-licensing.md).
 
 ## Quick Start
 
 ```powershell
-# 1. Check local build prerequisites (Node, pnpm, Rust, Python, MSVC/build tools)
+# 1. Verify toolchain prerequisites
 pnpm check:prereqs
 
-# 2. Install TypeScript dependencies and build all packages + apps
+# 2. Install dependencies, build TS packages + Rust core, and run all checks
 pnpm install
 pnpm build
-
-# 3. Run TypeScript & Rust test suites
+cargo build --bin brexcode-core --release
+pnpm lint
 pnpm test
-pnpm test:rust
-```
+cargo test --workspace
 
-See [docs/architecture.md](docs/architecture.md) and [docs/code-oss-licensing.md](docs/code-oss-licensing.md) for Code OSS fork setup and build instructions.
+# 3. Launch Code OSS IDE with BrexCode AI Sidebar
+.\scripts\launch-code-oss.ps1
+```

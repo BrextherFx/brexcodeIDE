@@ -3,7 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", "out/**"]
+      "outputs": ["dist/**", "dist-electron/**", "dist-renderer/**", "out/**"]
     },
     "typecheck": {
       "dependsOn": ["^build"]

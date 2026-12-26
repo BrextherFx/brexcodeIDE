@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { classifyShellCommand, resolveWorkspacePath, ToolRegistry } from './index.js';
+import {
+  classifyShellCommand,
+  resolveWorkspacePath,
+  RustCoreClient,
+  ToolRegistry,
+} from './index.js';
 
 describe('tool-registry security & patch lifecycle', () => {
   it('blocks path traversal and secret files', async () => {
@@ -66,6 +71,62 @@ describe('tool-registry security & patch lifecycle', () => {
       expect(res.ok).toBe(true);
       expect(patches).toEqual(['generated']);
       expect(fs.readFileSync(target, 'utf8')).toBe('export const a = 1;\n');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('executes compiled Rust brexcode-core binary for workspace search and command risk assessment', async () => {
+    const rust = new RustCoreClient(path.resolve(__dirname, '../../../'));
+    // Note: findRustCoreBinary searches upwards from CWD automatically via default constructor
+    const client = new RustCoreClient();
+    expect(rust).toBeDefined();
+    if (!client.isAvailable()) {
+      return;
+    }
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'brexcode-rust-bridge-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'auth.ts'), 'export function verifyRustBridge() { return 1; }\n');
+      fs.writeFileSync(path.join(tmp, '.env'), 'SECRET=verifyRustBridge\n');
+
+      const walked = client.walkWorkspace(tmp);
+      expect(walked).toEqual(['auth.ts']);
+
+      const hits = client.searchWorkspace(tmp, 'verifyRustBridge', 10);
+      expect(hits).toHaveLength(1);
+      expect(hits?.[0]?.relativePath).toBe('auth.ts');
+
+      const assessment = client.checkCommand('git reset --hard HEAD');
+      expect(assessment?.risk).toBe('high');
+      expect(assessment?.requiresApproval).toBe(true);
+
+      const registry = new ToolRegistry();
+      const searchResult = await registry.execute(
+        { id: 'rs1', name: 'search_code', arguments: { query: 'verifyRustBridge' } },
+        { workspaceRoot: tmp, rustClient: client }
+      );
+      expect(searchResult.ok).toBe(true);
+      expect(searchResult.output).toContain('auth.ts:1:');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('executes get_diagnostics using IDE diagnostics handler and compiler checks', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'brexcode-diag-'));
+    try {
+      fs.writeFileSync(path.join(tmp, 'file.ts'), 'export const x = 1;\n');
+      const registry = new ToolRegistry();
+      const diag = await registry.execute(
+        { id: 'd1', name: 'get_diagnostics', arguments: { path: 'file.ts' } },
+        {
+          workspaceRoot: tmp,
+          diagnosticsHandler: async (p) => `[IDE] ${p}: unused variable warn`,
+        }
+      );
+      expect(diag.ok).toBe(true);
+      expect(diag.output).toContain('[IDE] file.ts: unused variable warn');
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

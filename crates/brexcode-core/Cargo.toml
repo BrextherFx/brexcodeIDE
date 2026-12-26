@@ -1,0 +1,12 @@
+[package]
+name = "brexcode-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+brexcode-filesystem = { path = "../filesystem" }
+brexcode-git-engine = { path = "../git-engine" }
+brexcode-indexing = { path = "../indexing" }
+brexcode-search = { path = "../search" }
+brexcode-security = { path = "../security" }

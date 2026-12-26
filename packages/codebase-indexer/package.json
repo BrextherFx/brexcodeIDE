@@ -14,7 +14,8 @@
   "dependencies": {
     "@brexcode/config": "workspace:*",
     "@brexcode/database": "workspace:*",
-    "@brexcode/shared-types": "workspace:*"
+    "@brexcode/shared-types": "workspace:*",
+    "@vscode/tree-sitter-wasm": "0.3.1"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

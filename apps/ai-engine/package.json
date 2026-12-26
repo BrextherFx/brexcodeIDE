@@ -17,6 +17,7 @@
     "@brexcode/codebase-indexer": "workspace:*",
     "@brexcode/config": "workspace:*",
     "@brexcode/database": "workspace:*",
+    "@brexcode/mcp-client": "workspace:*",
     "@brexcode/model-providers": "workspace:*",
     "@brexcode/shared-types": "workspace:*",
     "@brexcode/tool-registry": "workspace:*"
