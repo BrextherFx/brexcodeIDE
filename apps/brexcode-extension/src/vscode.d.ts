@@ -57,8 +57,14 @@ declare module 'vscode' {
     export function openTextDocument(options: { content?: string; language?: string }): Thenable<TextDocument>;
   }
 
+  export interface OutputChannel extends Disposable {
+    appendLine(value: string): void;
+    show(preserveFocus?: boolean): void;
+  }
+
   export namespace window {
     export const activeTextEditor: TextEditor | undefined;
+    export function createOutputChannel(name: string): OutputChannel;
     export function registerWebviewViewProvider(viewId: string, provider: WebviewViewProvider): Disposable;
     export function onDidChangeActiveTextEditor(listener: (editor: TextEditor | undefined) => void): Disposable;
     export function showInformationMessage(message: string): Thenable<string | undefined>;

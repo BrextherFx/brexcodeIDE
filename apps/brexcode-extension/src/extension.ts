@@ -14,6 +14,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
 
   constructor(
     private readonly extensionUri: vscode.Uri,
+    private readonly output: vscode.OutputChannel,
     private readonly engineUrl = process.env.BREXCODE_ENGINE_URL || 'http://127.0.0.1:4389',
     private readonly authToken = process.env.BREXCODE_ENGINE_TOKEN
   ) {}
@@ -72,13 +73,15 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
       try {
         const res = await fetch(`${this.engineUrl}/models`, { headers: this.authHeaders() });
         const data = res.ok ? ((await res.json()) as { models?: unknown[]; localOnlyMode?: boolean }) : {};
+        this.output.appendLine(`Loaded ${Array.isArray(data.models) ? data.models.length : 0} model(s) from ${this.engineUrl}`);
         await this.view?.webview.postMessage({
           type: 'init',
           models: data.models ?? [],
           localOnlyMode: Boolean(data.localOnlyMode),
           activeFile: getActiveFileContext(),
         });
-      } catch {
+      } catch (err) {
+        this.output.appendLine(`AI Engine connection failed (${this.engineUrl}): ${err instanceof Error ? err.message : String(err)}`);
         await this.view?.webview.postMessage({
           type: 'init',
           models: [],
@@ -211,9 +214,13 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  const provider = new BrexCodeSidebarProvider(context.extensionUri);
+  const output = vscode.window.createOutputChannel('BrexCode AI');
+  const engineUrl = process.env.BREXCODE_ENGINE_URL || 'http://127.0.0.1:4389';
+  output.appendLine(`BrexCode AI extension activated (engine=${engineUrl}).`);
+  const provider = new BrexCodeSidebarProvider(context.extensionUri, output, engineUrl);
 
   context.subscriptions.push(
+    output,
     vscode.window.registerWebviewViewProvider('brexcode.aiSidebar', provider),
     vscode.window.onDidChangeActiveTextEditor(() => provider.pushActiveFile()),
     vscode.commands.registerCommand('brexcode.openSidebar', () => {
@@ -227,6 +234,12 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand('brexcode.indexWorkspace', () => provider.indexCurrentWorkspace())
   );
+
+  if (process.env.BREXCODE_OPEN_SIDEBAR === '1') {
+    setTimeout(() => {
+      void vscode.commands.executeCommand('brexcode.aiSidebar.focus');
+    }, 1000);
+  }
 }
 
 export function deactivate(): void {}
