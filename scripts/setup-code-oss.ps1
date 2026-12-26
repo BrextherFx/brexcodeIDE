@@ -1,6 +1,6 @@
 param(
   [string]$UpstreamRepo = "https://github.com/microsoft/vscode.git",
-  [string]$Tag = "1.100.0"
+  [string]$Tag = "1.112.0"
 )
 
 $ErrorActionPreference = "Stop"

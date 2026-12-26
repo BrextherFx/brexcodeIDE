@@ -10,6 +10,8 @@ export default defineConfig({
     cssCodeSplit: false,
     rollupOptions: {
       output: {
+        format: 'iife',
+        inlineDynamicImports: true,
         entryFileNames: 'webview.js',
         chunkFileNames: 'webview-[name].js',
         assetFileNames: (assetInfo) => {

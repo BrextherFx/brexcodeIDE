@@ -196,7 +196,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" nonce="${nonce}" src="${scriptUri.toString()}"></script>
+    <script nonce="${nonce}" src="${scriptUri.toString()}"></script>
   </body>
 </html>`;
   }
