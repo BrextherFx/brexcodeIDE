@@ -31,5 +31,5 @@ if (-not (Test-Path $codeBat)) {
   throw "Code OSS is not hydrated yet. Run .\scripts\setup-code-oss.ps1 first."
 }
 
-Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "`"$codeBat`" `"$TargetWorkspace`"" -WindowStyle Hidden
+Start-Process -FilePath $codeBat -ArgumentList "`"$TargetWorkspace`"" -WindowStyle Hidden
 Write-Host "[BrexCode] Launched Code OSS IDE on $TargetWorkspace"
