@@ -23,9 +23,10 @@ jobs:
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
       - run: pnpm install --frozen-lockfile || pnpm install
+      - run: cargo build --bin brexcode-core --release
+      - run: cargo clippy --workspace -- -D warnings
+      - run: cargo test --workspace
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm build
       - run: pnpm test
-      - run: cargo clippy --workspace -- -D warnings
-      - run: cargo test --workspace

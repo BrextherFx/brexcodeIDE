@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -69,8 +70,12 @@ async function ensureTreeSitterReady(): Promise<boolean> {
   if (!initPromise) {
     initPromise = (async () => {
       try {
+        const envWasmDir = process.env.BREXCODE_WASM_DIR?.trim();
         const localReq = getLocalRequire();
-        const entryPath = localReq.resolve('@vscode/tree-sitter-wasm');
+        const entryPath =
+          envWasmDir && fs.existsSync(path.join(envWasmDir, 'tree-sitter.js'))
+            ? path.join(envWasmDir, 'tree-sitter.js')
+            : localReq.resolve('@vscode/tree-sitter-wasm');
         wasmDir = path.dirname(entryPath);
         runtimeModule = localReq(entryPath) as typeof WebTreeSitter;
         await runtimeModule.Parser.init({

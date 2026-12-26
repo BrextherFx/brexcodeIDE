@@ -6,6 +6,9 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: write
+
 jobs:
   build-windows:
     runs-on: windows-latest
@@ -18,25 +21,28 @@ jobs:
         with:
           version: '12.29.0'
       - uses: dtolnay/rust-toolchain@stable
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      - run: pnpm install --frozen-lockfile || pnpm install
       - run: cargo build --bin brexcode-core --release
-      - name: Hydrate & compile Code OSS
+      - run: pnpm build
+      - name: Hydrate, compile & package Code OSS (Windows x64)
         shell: pwsh
         run: |
           .\scripts\setup-code-oss.ps1
           Push-Location upstream\code-oss
           npm ci --maxsockets=4 --fetch-retries=8
+          Get-ChildItem "node_modules\node-pty\prebuilds" -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne "win32-x64" } | Remove-Item -Recurse -Force
           Pop-Location
           pnpm codeoss:brand
           Push-Location upstream\code-oss
-          npm run compile
+          $env:NODE_OPTIONS = "--max-old-space-size=8192"
           npm run gulp vscode-win32-x64-min
           Pop-Location
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+          Compress-Archive -Path "upstream\VSCode-win32-x64\*" -DestinationPath "dist-release\BrexCode-AI-win32-x64-portable.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: brexcode-win32-x64
-          path: upstream/VSCode-win32-x64
+          path: dist-release/BrexCode-AI-win32-x64-portable.zip
 
   build-linux:
     runs-on: ubuntu-24.04
@@ -55,10 +61,10 @@ jobs:
           sudo apt-get install -y build-essential pkg-config python3 python3-setuptools \
             libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev libgtk-3-dev \
             libnss3 libxss1 libgbm1 rpm fakeroot
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+      - run: pnpm install --frozen-lockfile || pnpm install
       - run: cargo build --bin brexcode-core --release
-      - name: Hydrate, compile, and package Linux (.deb / .rpm / portable)
+      - run: pnpm build
+      - name: Hydrate, compile & package Code OSS (Linux x64)
         run: |
           bash scripts/setup-code-oss.sh
           cd upstream/code-oss
@@ -66,14 +72,30 @@ jobs:
           cd ../..
           pnpm codeoss:brand
           cd upstream/code-oss
-          npm run compile
+          export NODE_OPTIONS="--max-old-space-size=8192"
           npm run gulp vscode-linux-x64-min
           npm run gulp vscode-linux-x64-build-deb
           npm run gulp vscode-linux-x64-build-rpm
+          cd ../..
+          mkdir -p dist-release
+          tar -czf dist-release/BrexCode-AI-linux-x64-portable.tar.gz -C upstream VSCode-linux-x64
+          cp upstream/code-oss/.build/linux/deb/amd64/deb/*.deb dist-release/ || true
+          cp upstream/code-oss/.build/linux/rpm/x86_64/*.rpm dist-release/ || true
       - uses: actions/upload-artifact@v4
         with:
           name: brexcode-linux-x64
-          path: |
-            upstream/VSCode-linux-x64
-            upstream/code-oss/.build/linux/deb/amd64/deb/*.deb
-            upstream/code-oss/.build/linux/rpm/x86_64/*.rpm
+          path: dist-release/*
+
+  publish-github-release:
+    needs: [build-windows, build-linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

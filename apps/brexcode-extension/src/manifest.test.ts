@@ -31,11 +31,13 @@ describe('brexcode-ai Code OSS extension manifest & assets', () => {
     expect(pkg.contributes.themes[0]?.label).toBe('BrexCode Dark');
   });
 
-  it('syncs webview bundle, icon, and theme assets on build', () => {
+  it('syncs webview bundle, icon, theme, embedded AI engine, and WASM assets on build', () => {
     for (const rel of [
       'media/brexcode-activity.svg',
       'media/webview.js',
       'media/webview.css',
+      'media/ai-engine.cjs',
+      'media/wasm/tree-sitter.js',
       'themes/brexcode-dark.json',
     ]) {
       expect(fs.existsSync(path.join(extRoot, rel))).toBe(true);

@@ -268,9 +268,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-types
     devDependencies:
+      '@brexcode/ai-engine':
+        specifier: workspace:*
+        version: link:../ai-engine
       '@brexcode/ai-sidebar-ui':
         specifier: workspace:*
         version: link:../ai-sidebar-ui
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
 
   apps/desktop:
     dependencies:

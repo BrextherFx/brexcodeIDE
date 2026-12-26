@@ -108,6 +108,8 @@
     "@brexcode/shared-types": "workspace:*"
   },
   "devDependencies": {
-    "@brexcode/ai-sidebar-ui": "workspace:*"
+    "@brexcode/ai-engine": "workspace:*",
+    "@brexcode/ai-sidebar-ui": "workspace:*",
+    "esbuild": "^0.25.12"
   }
 }

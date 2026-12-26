@@ -6,6 +6,7 @@ dist/
 out/
 build/
 release/
+dist-release/
 dist-electron/
 dist-renderer/
 target/

@@ -51,6 +51,14 @@ if (fs.existsSync(extPkgPath)) {
   fs.writeFileSync(path.join(extTarget, 'package.json'), JSON.stringify(extPkg, null, 2) + '\n', 'utf8');
 }
 
+// Keep pre-bundled .build/extensions/brexcode-ai in sync when incremental packaging runs
+const builtExtensionsRoot = path.join(codeOssDir, '.build', 'extensions');
+if (fs.existsSync(builtExtensionsRoot)) {
+  const builtExtTarget = path.join(builtExtensionsRoot, 'brexcode-ai');
+  fs.rmSync(builtExtTarget, { recursive: true, force: true });
+  fs.cpSync(extTarget, builtExtTarget, { recursive: true });
+}
+
 const iconSrc = path.join(repoRoot, 'resources', 'icons', 'brexcode-logo.svg');
 const linuxIconTarget = path.join(codeOssDir, 'resources', 'linux', 'brexcode.svg');
 if (fs.existsSync(iconSrc)) {

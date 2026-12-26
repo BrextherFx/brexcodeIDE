@@ -1,3 +1,4 @@
+import { spawn, type ChildProcess } from 'node:child_process';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -13,13 +14,26 @@ interface ActiveFilePayload {
 class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
   private activeAbort?: AbortController;
+  private engineReadyPromise?: Promise<void>;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly output: vscode.OutputChannel,
     private readonly engineUrl = process.env.BREXCODE_ENGINE_URL || 'http://127.0.0.1:4389',
-    private readonly authToken = process.env.BREXCODE_ENGINE_TOKEN
+    private authToken = process.env.BREXCODE_ENGINE_TOKEN
   ) {}
+
+  setAuthToken(token: string | undefined): void {
+    this.authToken = token;
+  }
+
+  getAuthToken(): string | undefined {
+    return this.authToken;
+  }
+
+  setEngineReadyPromise(promise: Promise<void>): void {
+    this.engineReadyPromise = promise;
+  }
 
   private authHeaders(extra: Record<string, string> = {}): Record<string, string> {
     return {
@@ -289,6 +303,9 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
   }
 
   private async pushInitialState(): Promise<void> {
+    if (this.engineReadyPromise) {
+      await this.engineReadyPromise.catch(() => {});
+    }
     try {
       const payload = await this.fetchModelsPayload();
       const root = getWorkspaceRoot();
@@ -468,6 +485,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const engineUrl = process.env.BREXCODE_ENGINE_URL || 'http://127.0.0.1:4389';
   output.appendLine(`BrexCode AI extension activated (engine=${engineUrl}).`);
   const provider = new BrexCodeSidebarProvider(context.extensionUri, output, engineUrl);
+  const engineStartPromise = ensureEmbeddedAiEngine(context, engineUrl, output, provider);
+  provider.setEngineReadyPromise(engineStartPromise);
 
   context.subscriptions.push(
     output,
@@ -484,17 +503,17 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand('brexcode.indexWorkspace', () => provider.indexCurrentWorkspace()),
     vscode.commands.registerCommand('brexcode.explainDiff', () =>
-      runGitIntelligenceCommand(engineUrl, 'explain_diff', output)
+      runGitIntelligenceCommand(engineUrl, () => provider.getAuthToken(), 'explain_diff', output)
     ),
     vscode.commands.registerCommand('brexcode.generateCommitMessage', () =>
-      runGitIntelligenceCommand(engineUrl, 'commit_message', output)
+      runGitIntelligenceCommand(engineUrl, () => provider.getAuthToken(), 'commit_message', output)
     ),
     vscode.commands.registerCommand('brexcode.reviewChanges', () =>
-      runGitIntelligenceCommand(engineUrl, 'code_review', output)
+      runGitIntelligenceCommand(engineUrl, () => provider.getAuthToken(), 'code_review', output)
     ),
     vscode.languages.registerInlineCompletionItemProvider(
       { scheme: 'file' },
-      createInlineCompletionProvider(engineUrl)
+      createInlineCompletionProvider(engineUrl, () => provider.getAuthToken())
     )
   );
 
@@ -554,7 +573,10 @@ function collectWorkspaceDiagnostics(): string[] {
   }
 }
 
-function createInlineCompletionProvider(engineUrl: string): vscode.InlineCompletionItemProvider {
+function createInlineCompletionProvider(
+  engineUrl: string,
+  getToken: () => string | undefined
+): vscode.InlineCompletionItemProvider {
   return {
     async provideInlineCompletionItems(document, position, _context, token) {
       await new Promise((r) => setTimeout(r, 180));
@@ -570,7 +592,7 @@ function createInlineCompletionProvider(engineUrl: string): vscode.InlineComplet
 
       const controller = new AbortController();
       token.onCancellationRequested(() => controller.abort());
-      const authToken = process.env.BREXCODE_ENGINE_TOKEN;
+      const authToken = getToken();
       try {
         const res = await fetch(`${engineUrl}/autocomplete`, {
           method: 'POST',
@@ -599,6 +621,7 @@ function createInlineCompletionProvider(engineUrl: string): vscode.InlineComplet
 
 async function runGitIntelligenceCommand(
   engineUrl: string,
+  getToken: () => string | undefined,
   action: 'explain_diff' | 'commit_message' | 'code_review',
   output: vscode.OutputChannel
 ): Promise<void> {
@@ -607,7 +630,7 @@ async function runGitIntelligenceCommand(
     void vscode.window.showErrorMessage('Open a workspace folder first.');
     return;
   }
-  const authToken = process.env.BREXCODE_ENGINE_TOKEN;
+  const authToken = getToken();
   try {
     const res = await fetch(`${engineUrl}/git/intelligence`, {
       method: 'POST',
@@ -630,4 +653,71 @@ async function runGitIntelligenceCommand(
       `Git intelligence failed: ${err instanceof Error ? err.message : String(err)}`
     );
   }
+}
+
+async function ensureEmbeddedAiEngine(
+  context: vscode.ExtensionContext,
+  engineUrl: string,
+  output: vscode.OutputChannel,
+  provider: BrexCodeSidebarProvider
+): Promise<void> {
+  try {
+    const ping = await fetch(`${engineUrl}/health`, { signal: AbortSignal.timeout(800) });
+    if (ping.ok) return;
+  } catch {
+    // Engine not yet running externally; start embedded sidecar below
+  }
+
+  const mediaDir = path.join(context.extensionUri.fsPath, 'media');
+  const bundledEngine = path.join(mediaDir, 'ai-engine.cjs');
+  if (!fs.existsSync(bundledEngine)) {
+    output.appendLine('External AI engine unreachable and embedded media/ai-engine.cjs not found.');
+    return;
+  }
+
+  const token = process.env.BREXCODE_ENGINE_TOKEN || crypto.randomBytes(24).toString('hex');
+  provider.setAuthToken(token);
+
+  const parsedUrl = new URL(engineUrl);
+  const wasmDir = path.join(mediaDir, 'wasm');
+  const rustBin = path.join(
+    mediaDir,
+    'bin',
+    process.platform === 'win32' ? 'brexcode-core.exe' : 'brexcode-core'
+  );
+
+  const child: ChildProcess = spawn(process.execPath, [bundledEngine], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      BREXCODE_ENGINE_PORT: parsedUrl.port || '4389',
+      BREXCODE_ENGINE_TOKEN: token,
+      ...(fs.existsSync(wasmDir) ? { BREXCODE_WASM_DIR: wasmDir } : {}),
+      ...(fs.existsSync(rustBin) ? { BREXCODE_RUST_CORE_BIN: rustBin } : {}),
+    },
+  });
+
+  child.stdout?.on('data', (d) => output.appendLine(`[engine] ${String(d).trim()}`));
+  child.stderr?.on('data', (d) => output.appendLine(`[engine] ${String(d).trim()}`));
+  context.subscriptions.push({
+    dispose: () => {
+      if (!child.killed) child.kill();
+    },
+  });
+
+  for (let i = 0; i < 25; i += 1) {
+    await new Promise((r) => setTimeout(r, 200));
+    try {
+      const res = await fetch(`${engineUrl}/health`, { signal: AbortSignal.timeout(500) });
+      if (res.ok) {
+        output.appendLine(`Started embedded BrexCode AI Engine on ${engineUrl}`);
+        return;
+      }
+    } catch {
+      // Wait for engine bind
+    }
+  }
+  output.appendLine('Timed out waiting for embedded BrexCode AI Engine startup.');
 }
