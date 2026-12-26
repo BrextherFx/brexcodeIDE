@@ -12,7 +12,11 @@
     }
   },
   "dependencies": {
-    "@brexcode/shared-types": "workspace:*"
+    "@brexcode/shared-types": "workspace:*",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.96.0",
+    "motion": "^15.0.3",
+    "tailwind-merge": "^3.7.3"
   },
   "peerDependencies": {
     "react": "^19.0.0"

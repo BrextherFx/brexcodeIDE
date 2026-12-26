@@ -517,7 +517,12 @@ export function activate(context: vscode.ExtensionContext): void {
     )
   );
 
-  if (process.env.BREXCODE_OPEN_SIDEBAR === '1') {
+  const shouldAutoOpen =
+    process.env.BREXCODE_OPEN_SIDEBAR === '1' ||
+    !context.globalState.get<boolean>('brexcode.didAutoOpenSidebar');
+
+  if (shouldAutoOpen) {
+    void context.globalState.update('brexcode.didAutoOpenSidebar', true);
     setTimeout(() => {
       void vscode.commands.executeCommand('brexcode.aiSidebar.focus');
     }, 1000);

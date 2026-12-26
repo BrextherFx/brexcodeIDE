@@ -11,9 +11,15 @@ declare module 'vscode' {
     dispose(): unknown;
   }
 
+  export interface Memento {
+    get<T>(key: string): T | undefined;
+    update(key: string, value: unknown): Thenable<void>;
+  }
+
   export interface ExtensionContext {
     readonly extensionUri: Uri;
     readonly subscriptions: Disposable[];
+    readonly globalState: Memento;
   }
 
   export interface Webview {

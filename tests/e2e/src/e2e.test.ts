@@ -114,7 +114,8 @@ describe('BrexCode E2E Webview + AI Engine Playwright Workflow & Performance', (
         `http://127.0.0.1:${uiServer.port}/?engineUrl=${encodeURIComponent(`http://127.0.0.1:${engine.port}`)}`
       );
 
-      await page.getByText('BREX AI').waitFor();
+      await page.getByText('BrexCode').first().waitFor();
+      await page.getByRole('tab', { name: 'Agent' }).waitFor();
       const mountMs = performance.now() - t0;
       expect(mountMs).toBeLessThan(10_000);
 

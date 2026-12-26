@@ -2,6 +2,16 @@
 
 All notable changes to BrexCode AI are documented in this file.
 
+## [0.1.0-alpha.3] - 2026-12-26
+
+### Changed
+- **Unslop Graphite UI Redesign**: Applied visual restraint principles from [heydamir/unslop](https://github.com/heydamir/unslop) (CC BY 4.0) across `apps/ai-sidebar-ui`, `packages/ui-components`, and `resources/themes/brexcode-dark.json` — establishing a unified Graphite neutral palette (`#111113` canvas, `#161618` sidebar/shell, `#19191c` cards, `#222226` raised controls with hairline inset bevels, cobalt `#3b82f6` single accent), unified `lucide-react` 16px/1.5 stroke iconography, calm sentence-case copy, nested border radii (`12px -> 8px -> 4px`), single-row shortcut cards (`Ctrl+L` / `Ctrl+I`), and narrow ~300px sidebar header/composer alignment.
+- **Aceternity UI Components** (`packages/ui-components/src/aceternity.tsx`, adapted from [ui.aceternity.com](https://ui.aceternity.com/)):
+  - `HoverBorderGradientButton`: Interactive edge-lit submit/primary action button used for `Send`, `Save model`, and `Approve Once`.
+  - `StatefulButton`: Deterministic async spinner-to-checkmark feedback button (built on `motion/react` `useAnimate`) used for `Re-index`, `Test`, `Discover`, `Save key`, and `Apply Patch`.
+  - `PlaceholdersAndVanishPrompt`: Rotating placeholder prompt composer with `<canvas>` particle-dissolve animation on submit and multi-line `Enter` send / `Shift+Enter` newline handling.
+- **First-Run Extension UX (`apps/brexcode-extension`)**: Automatically focuses `brexcode.aiSidebar` once on initial profile startup via `ExtensionContext.globalState` (`brexcode.didAutoOpenSidebar`) in addition to `BREXCODE_OPEN_SIDEBAR=1`.
+
 ## [0.1.0-alpha.2] - 2026-12-26
 
 ### Added

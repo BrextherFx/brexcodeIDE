@@ -10,6 +10,21 @@ import type {
   ProviderKind,
   ToolCallRequest,
 } from '@brexcode/shared-types';
+import {
+  Check,
+  Copy,
+  GitCompare,
+  Plus,
+  RotateCcw,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-react';
+import {
+  HoverBorderGradientButton,
+  StatefulButton,
+} from './aceternity.js';
+
+export * from './aceternity.js';
 
 export interface ModeSwitcherProps {
   mode: InteractionMode;
@@ -17,14 +32,18 @@ export interface ModeSwitcherProps {
 }
 
 const MODES: Array<{ id: InteractionMode; label: string; hint: string }> = [
-  { id: 'ask', label: 'Ask', hint: 'Questions & explanations' },
-  { id: 'edit', label: 'Edit', hint: 'Modify active file' },
-  { id: 'agent', label: 'Agent', hint: 'Multi-file tasks & checks' },
+  { id: 'ask', label: 'Ask', hint: 'Read-only repository questions' },
+  { id: 'edit', label: 'Edit', hint: 'Scoped file diffs for review' },
+  { id: 'agent', label: 'Agent', hint: 'Multi-file edits and verified tests' },
 ];
 
 export function ModeSwitcher({ mode, onChange }: ModeSwitcherProps): React.JSX.Element {
   return (
-    <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950/90 p-0.5" role="tablist" aria-label="AI Mode">
+    <div
+      className="inline-flex h-8 items-center rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113] p-0.5"
+      role="tablist"
+      aria-label="AI Mode"
+    >
       {MODES.map((m) => {
         const active = m.id === mode;
         return (
@@ -35,10 +54,10 @@ export function ModeSwitcher({ mode, onChange }: ModeSwitcherProps): React.JSX.E
             aria-selected={active}
             title={m.hint}
             onClick={() => onChange(m.id)}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+            className={`h-7 rounded-[6px] px-2 text-[12px] font-medium transition-colors duration-150 ${
               active
-                ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/40'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-[#222226] text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                : 'text-[#85858b] hover:text-[#ededed]'
             }`}
           >
             {m.label}
@@ -67,13 +86,14 @@ export function ModelSelector({
       aria-label="Model selector"
       value={selectedModelId}
       onChange={(e) => onSelect(e.target.value)}
-      className="w-full rounded-md border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200 focus:border-sky-500 focus:outline-none"
+      className="h-8 w-full rounded-[8px] border border-[#ededed]/[0.08] bg-[#19191c] px-2.5 text-[12px] text-[#ededed] outline-none transition-colors duration-150 focus:border-[#3b82f6] focus:outline-none"
     >
       {models.map((m) => {
         const blocked = localOnlyMode && !m.isLocal;
         return (
           <option key={m.id} value={m.id} disabled={blocked || !m.enabled}>
-            {m.isLocal ? '[Local]' : '[Cloud]'} {m.name} ({m.modelId})
+            {m.isLocal ? 'Local · ' : 'Cloud · '}
+            {m.name} ({m.modelId})
           </option>
         );
       })}
@@ -88,49 +108,50 @@ export interface PatchCardProps {
   onInspectDiff: (patch: ProposedPatch) => void;
 }
 
-export function PatchCard({ patch, onApply, onRollback, onInspectDiff }: PatchCardProps): React.JSX.Element {
-  const badgeColor =
+export function PatchCard({
+  patch,
+  onApply,
+  onRollback,
+  onInspectDiff,
+}: PatchCardProps): React.JSX.Element {
+  const statusColor =
     patch.state === 'verified'
-      ? 'bg-emerald-500/20 text-emerald-300'
+      ? 'text-[#4cc38a]'
       : patch.state === 'applied'
-        ? 'bg-sky-500/20 text-sky-300'
-        : 'bg-amber-500/20 text-amber-300';
+        ? 'text-[#3b82f6]'
+        : 'text-[#a1a1a6]';
 
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/80 p-2.5 text-xs">
+    <div className="rounded-[12px] border border-[#ededed]/[0.08] bg-[#19191c] p-3 text-[12px]">
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate font-mono text-slate-200">{patch.relativePath}</span>
-        <span className={`rounded px-1.5 py-0.5 text-[10px] uppercase tracking-wide ${badgeColor}`}>
+        <span className="truncate font-mono text-[#ededed]">{patch.relativePath}</span>
+        <span className={`font-mono text-[12px] capitalize tabular-nums ${statusColor}`}>
           {patch.state}
         </span>
       </div>
-      <pre className="mt-2 max-h-36 overflow-auto rounded bg-slate-950 p-2 font-mono text-[11px] leading-relaxed text-slate-300">
+      <pre className="mt-2 max-h-36 overflow-auto rounded-[8px] border border-[#ededed]/[0.06] bg-[#111113] p-2.5 font-mono text-[12px] leading-5 text-[#a1a1a6]">
         {patch.unifiedDiff}
       </pre>
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2.5 flex items-center gap-2">
         <button
           type="button"
           onClick={() => onInspectDiff(patch)}
-          className="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
+          className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#ededed]/10 bg-[#222226] px-2.5 text-[12px] text-[#ededed] transition-colors duration-150 hover:bg-[#2a2a2f]"
         >
-          Inspect Diff
+          <GitCompare size={14} strokeWidth={1.5} className="text-[#85858b]" />
+          <span>Inspect Diff</span>
         </button>
         {patch.state === 'generated' && (
-          <button
-            type="button"
-            onClick={() => onApply(patch)}
-            className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-500"
-          >
-            Apply Patch
-          </button>
+          <StatefulButton onClick={() => onApply(patch)}>Apply Patch</StatefulButton>
         )}
         {(patch.state === 'applied' || patch.state === 'verified') && onRollback && (
           <button
             type="button"
             onClick={() => onRollback(patch)}
-            className="rounded border border-rose-500/40 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-950/40"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#e5484d]/30 bg-[#e5484d]/10 px-2.5 text-[12px] text-[#e5484d] transition-colors duration-150 hover:bg-[#e5484d]/20"
           >
-            Rollback
+            <RotateCcw size={14} strokeWidth={1.5} />
+            <span>Rollback</span>
           </button>
         )}
       </div>
@@ -154,26 +175,25 @@ export function ApprovalPrompt({
   onDeny,
 }: ApprovalPromptProps): React.JSX.Element {
   return (
-    <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-100">
-      <div className="font-semibold text-amber-300">Permission Required</div>
-      <p className="mt-1 text-amber-100/90">{summary}</p>
+    <div className="rounded-[12px] border border-[#d99b26]/30 bg-[#19191c] p-3 text-[13px] text-[#ededed]">
+      <div className="flex items-center gap-2 font-medium text-[#d99b26]">
+        <ShieldAlert size={16} strokeWidth={1.5} />
+        <span>Permission required</span>
+      </div>
+      <p className="mt-1.5 text-[#a1a1a6]">{summary}</p>
       {toolCall && (
-        <pre className="mt-2 overflow-x-auto rounded bg-slate-950/80 p-2 font-mono text-[11px] text-slate-300">
+        <pre className="mt-2 overflow-x-auto rounded-[8px] border border-[#ededed]/[0.06] bg-[#111113] p-2.5 font-mono text-[12px] text-[#a1a1a6]">
           {toolCall.name}({JSON.stringify(toolCall.arguments)})
         </pre>
       )}
-      <div className="mt-2.5 flex gap-2">
-        <button
-          type="button"
-          onClick={() => onApprove(requestId)}
-          className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
-        >
+      <div className="mt-3 flex items-center gap-2">
+        <HoverBorderGradientButton onClick={() => onApprove(requestId)}>
           Approve Once
-        </button>
+        </HoverBorderGradientButton>
         <button
           type="button"
           onClick={() => onDeny(requestId)}
-          className="rounded border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+          className="inline-flex h-8 items-center rounded-[8px] border border-[#ededed]/10 bg-[#222226] px-3 text-[12px] text-[#a1a1a6] transition-colors duration-150 hover:text-[#ededed]"
         >
           Deny
         </button>
@@ -222,7 +242,10 @@ function parseMarkdownBlocks(raw: string): MarkdownBlock[] {
 
     if (/^\s*[-*]\s+/.test(line) || /^\s*\d+\.\s+/.test(line)) {
       const items: string[] = [];
-      while (i < lines.length && (/^\s*[-*]\s+/.test(lines[i] ?? '') || /^\s*\d+\.\s+/.test(lines[i] ?? ''))) {
+      while (
+        i < lines.length &&
+        (/^\s*[-*]\s+/.test(lines[i] ?? '') || /^\s*\d+\.\s+/.test(lines[i] ?? ''))
+      ) {
         items.push((lines[i] ?? '').replace(/^\s*(?:[-*]|\d+\.)\s+/, ''));
         i += 1;
       }
@@ -257,14 +280,17 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
   return parts.map((part, idx) => {
     if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
       return (
-        <code key={idx} className="rounded bg-slate-800/90 px-1 py-0.5 font-mono text-[11px] text-sky-300">
+        <code
+          key={idx}
+          className="rounded-[4px] bg-[#222226] px-1.5 py-0.5 font-mono text-[12px] text-[#ededed]"
+        >
           {part.slice(1, -1)}
         </code>
       );
     }
     if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
       return (
-        <strong key={idx} className="font-semibold text-slate-100">
+        <strong key={idx} className="font-medium text-[#ededed]">
           {part.slice(2, -2)}
         </strong>
       );
@@ -282,23 +308,24 @@ function CodeBlockCard({ lang, code }: { lang: string; code: string }): React.JS
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      // Clipboard API may be unavailable in restricted contexts
+      // Clipboard unavailable in restricted contexts
     }
   }
 
   return (
-    <div className="my-2 overflow-hidden rounded-md border border-slate-800 bg-[#070a10]">
-      <div className="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/90 px-2.5 py-1 text-[10px] text-slate-400">
-        <span className="font-mono uppercase tracking-wider">{lang}</span>
+    <div className="my-2 overflow-hidden rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113]">
+      <div className="flex h-8 items-center justify-between border-b border-[#ededed]/[0.06] bg-[#19191c] px-3 text-[12px] text-[#85858b]">
+        <span className="font-mono">{lang}</span>
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="rounded px-1.5 py-0.5 text-slate-300 hover:bg-slate-800 hover:text-white"
+          className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[12px] text-[#a1a1a6] transition-colors duration-150 hover:bg-[#222226] hover:text-[#ededed]"
         >
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? <Check size={14} strokeWidth={1.5} /> : <Copy size={14} strokeWidth={1.5} />}
+          <span>{copied ? 'Copied' : 'Copy'}</span>
         </button>
       </div>
-      <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed text-slate-200">
+      <pre className="overflow-x-auto p-3 font-mono text-[12px] leading-5 text-[#ededed]">
         <code>{code}</code>
       </pre>
     </div>
@@ -308,21 +335,21 @@ function CodeBlockCard({ lang, code }: { lang: string; code: string }): React.JS
 export function MarkdownMessage({ content }: MarkdownMessageProps): React.JSX.Element {
   const blocks = parseMarkdownBlocks(content);
   return (
-    <div className="space-y-1.5 text-xs leading-relaxed">
+    <div className="space-y-2 text-[13px] leading-5 text-[#ededed]">
       {blocks.map((block, idx) => {
         if (block.type === 'code') {
           return <CodeBlockCard key={idx} lang={block.lang} code={block.code} />;
         }
         if (block.type === 'heading') {
           return (
-            <div key={idx} className="pt-1 text-xs font-semibold text-sky-300">
+            <div key={idx} className="pt-1 text-[14px] font-medium text-[#ededed]">
               {renderInlineFormatting(block.text)}
             </div>
           );
         }
         if (block.type === 'list') {
           return (
-            <ul key={idx} className="list-disc space-y-0.5 pl-4 text-slate-200">
+            <ul key={idx} className="list-disc space-y-1 pl-4 text-[#a1a1a6]">
               {block.items.map((item, j) => (
                 <li key={j}>{renderInlineFormatting(item)}</li>
               ))}
@@ -330,7 +357,7 @@ export function MarkdownMessage({ content }: MarkdownMessageProps): React.JSX.El
           );
         }
         return (
-          <p key={idx} className="whitespace-pre-wrap text-slate-200">
+          <p key={idx} className="whitespace-pre-wrap text-[#ededed]">
             {renderInlineFormatting(block.text)}
           </p>
         );
@@ -355,47 +382,53 @@ export function ConversationDrawer({
   onDelete,
 }: ConversationDrawerProps): React.JSX.Element {
   return (
-    <div className="border-b border-slate-800 bg-[#0a0e16] p-2.5 text-xs">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="font-semibold text-slate-300">Conversations ({conversations.length})</span>
+    <div className="border-b border-[#ededed]/[0.08] bg-[#161618] p-4 text-[13px]">
+      <div className="mb-3 flex items-center justify-between">
+        <span className="font-medium text-[#ededed] tabular-nums">
+          Conversations ({conversations.length})
+        </span>
         <button
           type="button"
           onClick={onCreate}
-          className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-blue-500"
+          className="inline-flex h-8 items-center gap-1 rounded-[8px] bg-[#ededed] px-2.5 text-[12px] font-medium text-[#111113] transition-opacity duration-150 hover:opacity-90"
         >
-          + New Chat
+          <Plus size={14} strokeWidth={1.75} />
+          <span>New chat</span>
         </button>
       </div>
-      <div className="max-h-36 space-y-1 overflow-y-auto">
+      <div className="max-h-40 space-y-1 overflow-y-auto">
         {conversations.length === 0 ? (
-          <div className="py-1 text-[11px] text-slate-500">No saved conversations yet.</div>
+          <div className="py-1 text-[12px] text-[#85858b]">No saved conversations</div>
         ) : (
           conversations.map((c) => {
             const active = c.id === activeConversationId;
             return (
               <div
                 key={c.id}
-                className={`flex items-center justify-between rounded px-2 py-1 ${
-                  active ? 'bg-sky-500/15 text-sky-200 ring-1 ring-sky-500/30' : 'text-slate-300 hover:bg-slate-900'
+                className={`flex h-8 items-center justify-between rounded-[8px] px-2.5 transition-colors duration-150 ${
+                  active
+                    ? 'bg-[#222226] text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                    : 'text-[#a1a1a6] hover:bg-[#19191c] hover:text-[#ededed]'
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => onSelect(c.id)}
-                  className="flex-1 truncate text-left"
+                  className="flex flex-1 items-center gap-2 truncate text-left"
                 >
-                  <span className="mr-1.5 rounded bg-slate-800 px-1 py-0.5 text-[9px] uppercase text-slate-400">
+                  <span className="rounded-[4px] bg-[#111113] px-1.5 py-0.5 font-mono text-[11px] capitalize text-[#85858b]">
                     {c.mode}
                   </span>
-                  {c.title}
+                  <span className="truncate">{c.title}</span>
                 </button>
                 <button
                   type="button"
                   title="Delete conversation"
+                  aria-label="Delete conversation"
                   onClick={() => onDelete(c.id)}
-                  className="ml-2 rounded px-1 text-[11px] text-slate-500 hover:bg-rose-950/60 hover:text-rose-300"
+                  className="ml-2 inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-[#85858b] transition-colors duration-150 hover:bg-[#222226] hover:text-[#e5484d]"
                 >
-                  x
+                  <Trash2 size={14} strokeWidth={1.5} />
                 </button>
               </div>
             );
@@ -420,16 +453,53 @@ export interface ModelSettingsPanelProps {
   onSaveCredential: (credentialRef: string, secret: string) => void;
 }
 
-const PROVIDER_DEFAULTS: Record<ProviderKind, { baseUrl: string; modelId: string; isLocal: boolean; ref?: string }> = {
-  lmstudio: { baseUrl: 'http://127.0.0.1:1234/v1', modelId: 'qwen2.5-coder-7b-instruct', isLocal: true },
-  ollama: { baseUrl: 'http://127.0.0.1:11434', modelId: 'qwen2.5-coder:7b', isLocal: true },
-  'openai-compatible': { baseUrl: 'http://127.0.0.1:1234/v1', modelId: 'local-model', isLocal: true },
-  openai: { baseUrl: 'https://api.openai.com/v1', modelId: 'gpt-4o', isLocal: false, ref: 'os:openai' },
-  anthropic: { baseUrl: 'https://api.anthropic.com/v1', modelId: 'claude-sonnet-4-20250514', isLocal: false, ref: 'os:anthropic' },
-  gemini: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta', modelId: 'gemini-2.5-pro', isLocal: false, ref: 'os:gemini' },
+const PROVIDER_DEFAULTS: Record<
+  ProviderKind,
+  { baseUrl: string; modelId: string; isLocal: boolean; ref?: string }
+> = {
+  lmstudio: {
+    baseUrl: 'http://127.0.0.1:1234/v1',
+    modelId: 'qwen2.5-coder-7b-instruct',
+    isLocal: true,
+  },
+  ollama: {
+    baseUrl: 'http://127.0.0.1:11434',
+    modelId: 'qwen2.5-coder:7b',
+    isLocal: true,
+  },
+  'openai-compatible': {
+    baseUrl: 'http://127.0.0.1:1234/v1',
+    modelId: 'local-model',
+    isLocal: true,
+  },
+  openai: {
+    baseUrl: 'https://api.openai.com/v1',
+    modelId: 'gpt-4o',
+    isLocal: false,
+    ref: 'os:openai',
+  },
+  anthropic: {
+    baseUrl: 'https://api.anthropic.com/v1',
+    modelId: 'claude-sonnet-4-20250514',
+    isLocal: false,
+    ref: 'os:anthropic',
+  },
+  gemini: {
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    modelId: 'gemini-2.5-pro',
+    isLocal: false,
+    ref: 'os:gemini',
+  },
 };
 
-const MODEL_ROLES: ModelRole[] = ['chat', 'coding', 'agent', 'autocomplete', 'embeddings', 'code_review'];
+const MODEL_ROLES: ModelRole[] = [
+  'chat',
+  'coding',
+  'agent',
+  'autocomplete',
+  'embeddings',
+  'code_review',
+];
 
 export function ModelSettingsPanel({
   models,
@@ -462,7 +532,9 @@ export function ModelSettingsPanel({
   }
 
   function handleSaveModel(): void {
-    const isLocal = PROVIDER_DEFAULTS[provider].isLocal && (baseUrl.includes('127.0.0.1') || baseUrl.includes('localhost'));
+    const isLocal =
+      PROVIDER_DEFAULTS[provider].isLocal &&
+      (baseUrl.includes('127.0.0.1') || baseUrl.includes('localhost'));
     onRegisterModel({
       id: `${provider}-${role}-${Date.now()}`,
       name: name.trim() || `${provider} (${modelId})`,
@@ -479,17 +551,19 @@ export function ModelSettingsPanel({
   }
 
   return (
-    <div className="max-h-96 space-y-3 overflow-y-auto border-b border-slate-800 bg-[#0a0e16] p-3 text-xs">
+    <div className="max-h-96 space-y-4 overflow-y-auto border-b border-[#ededed]/[0.08] bg-[#161618] p-4 text-[12px]">
       <div className="flex items-center justify-between">
-        <span className="font-semibold text-slate-200">Model & Credential Manager</span>
-        <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-300">
+        <span className="text-[13px] font-medium text-[#ededed]">
+          Model &amp; Credential Manager
+        </span>
+        <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[#a1a1a6]">
           <input
             type="checkbox"
             checked={localOnlyMode}
             onChange={(e) => onToggleLocalOnly(e.target.checked)}
-            className="accent-sky-500"
+            className="accent-[#3b82f6]"
           />
-          Local-only mode
+          <span>Local only</span>
         </label>
       </div>
 
@@ -497,43 +571,46 @@ export function ModelSettingsPanel({
         {models.map((m) => {
           const hasKey = !m.credentialRef || Boolean(credentialStatus[m.credentialRef]);
           return (
-            <div key={m.id} className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-900/70 px-2 py-1.5">
+            <div
+              key={m.id}
+              className="flex items-center justify-between gap-2 rounded-[8px] border border-[#ededed]/[0.06] bg-[#19191c] px-3 py-2"
+            >
               <div className="min-w-0 flex-1">
-                <div className="truncate font-medium text-slate-200">
-                  {m.name} <span className="text-[10px] text-sky-400">[{m.role}]</span>
+                <div className="flex items-center gap-2 truncate font-medium text-[#ededed]">
+                  <span className="truncate">{m.name}</span>
+                  <span className="font-mono text-[11px] text-[#85858b]">{m.role}</span>
                 </div>
-                <div className="truncate text-[10px] text-slate-400">
-                  {m.provider} · {m.modelId} · {m.isLocal ? 'Local' : hasKey ? 'Vault Key OK' : 'Key Missing'}
+                <div className="mt-0.5 truncate font-mono text-[11px] text-[#85858b]">
+                  {m.provider} · {m.modelId} ·{' '}
+                  {m.isLocal ? 'Local' : hasKey ? 'Key ready' : 'Key missing'}
                 </div>
               </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
+              <div className="flex items-center gap-1.5">
+                <StatefulButton
+                  className="h-7 px-2 text-[11px]"
                   onClick={() => onTestModel(m)}
-                  className="rounded border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-800"
                 >
                   Test
-                </button>
+                </StatefulButton>
                 <button
                   type="button"
-                  onClick={() =>
-                    onRegisterModel({
-                      ...m,
-                      enabled: !m.enabled,
-                    })
-                  }
-                  className={`rounded px-1.5 py-0.5 text-[10px] ${
-                    m.enabled ? 'bg-emerald-600/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                  onClick={() => onRegisterModel({ ...m, enabled: !m.enabled })}
+                  className={`h-7 rounded-[6px] px-2 font-mono text-[11px] transition-colors duration-150 ${
+                    m.enabled
+                      ? 'bg-[#4cc38a]/15 text-[#4cc38a]'
+                      : 'bg-[#222226] text-[#85858b]'
                   }`}
                 >
                   {m.enabled ? 'On' : 'Off'}
                 </button>
                 <button
                   type="button"
+                  title="Delete model"
+                  aria-label="Delete model"
                   onClick={() => onDeleteModel(m.id)}
-                  className="rounded px-1.5 py-0.5 text-[10px] text-slate-500 hover:text-rose-300"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] text-[#85858b] hover:bg-[#222226] hover:text-[#e5484d]"
                 >
-                  Del
+                  <Trash2 size={14} strokeWidth={1.5} />
                 </button>
               </div>
             </div>
@@ -543,26 +620,26 @@ export function ModelSettingsPanel({
 
       {testResult && (
         <div
-          className={`rounded border px-2 py-1.5 text-[11px] ${
+          className={`rounded-[8px] border px-3 py-2 text-[12px] tabular-nums ${
             testResult.ok
-              ? 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200'
-              : 'border-rose-500/40 bg-rose-950/30 text-rose-200'
+              ? 'border-[#4cc38a]/30 bg-[#4cc38a]/10 text-[#4cc38a]'
+              : 'border-[#e5484d]/30 bg-[#e5484d]/10 text-[#e5484d]'
           }`}
         >
           {testResult.ok
-            ? `Connected (${testResult.provider}) in ${testResult.latencyMs}ms · ${testResult.discoveredModels ?? 0} model(s)`
+            ? `Connected (${testResult.provider}) in ${testResult.latencyMs}ms · ${testResult.discoveredModels ?? 0} models`
             : `Connection failed (${testResult.latencyMs}ms): ${testResult.error}`}
         </div>
       )}
 
-      <div className="space-y-2 rounded border border-slate-800 bg-slate-950/80 p-2.5">
-        <div className="font-medium text-slate-300">Add Provider / Model</div>
-        <div className="grid grid-cols-2 gap-1.5">
+      <div className="space-y-2.5 rounded-[12px] border border-[#ededed]/[0.08] bg-[#19191c] p-3">
+        <div className="text-[13px] font-medium text-[#ededed]">Add provider or model</div>
+        <div className="grid grid-cols-2 gap-2">
           <select
             aria-label="Provider kind"
             value={provider}
             onChange={(e) => handleProviderChange(e.target.value as ProviderKind)}
-            className="rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
+            className="h-8 rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113] px-2 text-[12px] text-[#ededed]"
           >
             <option value="lmstudio">LM Studio</option>
             <option value="ollama">Ollama</option>
@@ -575,7 +652,7 @@ export function ModelSettingsPanel({
             aria-label="Model role"
             value={role}
             onChange={(e) => setRole(e.target.value as ModelRole)}
-            className="rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
+            className="h-8 rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113] px-2 text-[12px] text-[#ededed]"
           >
             {MODEL_ROLES.map((r) => (
               <option key={r} value={r}>
@@ -590,30 +667,26 @@ export function ModelSettingsPanel({
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Display name"
-          className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
+          className="h-8 w-full rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113] px-2.5 text-[12px] text-[#ededed]"
         />
         <input
           type="text"
           value={baseUrl}
           onChange={(e) => setBaseUrl(e.target.value)}
           placeholder="Endpoint URL"
-          className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-[11px] text-slate-200"
+          className="h-8 w-full rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113] px-2.5 font-mono text-[12px] text-[#ededed]"
         />
-        <div className="flex gap-1.5">
+        <div className="flex gap-2">
           <input
             type="text"
             value={modelId}
             onChange={(e) => setModelId(e.target.value)}
-            placeholder="Model ID"
-            className="flex-1 rounded border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-[11px] text-slate-200"
+            placeholder="Model identifier"
+            className="h-8 flex-1 rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113] px-2.5 font-mono text-[12px] text-[#ededed]"
           />
-          <button
-            type="button"
-            onClick={() => onDiscoverModels(provider, baseUrl, credentialRef)}
-            className="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:bg-slate-800"
-          >
+          <StatefulButton onClick={() => onDiscoverModels(provider, baseUrl, credentialRef)}>
             Discover
-          </button>
+          </StatefulButton>
         </div>
 
         {discoveredModels.length > 0 && (
@@ -621,7 +694,7 @@ export function ModelSettingsPanel({
             aria-label="Discovered models"
             value={modelId}
             onChange={(e) => setModelId(e.target.value)}
-            className="w-full rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-sky-300"
+            className="h-8 w-full rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113] px-2 text-[12px] text-[#ededed]"
           >
             {discoveredModels.map((d) => (
               <option key={d.id} value={d.id}>
@@ -632,55 +705,47 @@ export function ModelSettingsPanel({
         )}
 
         {!PROVIDER_DEFAULTS[provider].isLocal && (
-          <div className="space-y-1.5 border-t border-slate-800/80 pt-2">
-            <div className="flex gap-1.5">
+          <div className="space-y-2 border-t border-[#ededed]/[0.06] pt-2">
+            <div className="flex gap-2">
               <input
                 type="text"
                 value={credentialRef}
                 onChange={(e) => setCredentialRef(e.target.value)}
-                placeholder="Credential ref (e.g. os:openai)"
-                className="w-32 rounded border border-slate-800 bg-slate-900 px-2 py-1 font-mono text-[11px] text-slate-200"
+                placeholder="os:openai"
+                className="h-8 w-28 rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113] px-2 font-mono text-[12px] text-[#ededed]"
               />
               <input
                 type="password"
                 value={secretInput}
                 onChange={(e) => setSecretInput(e.target.value)}
-                placeholder="API key (stored in OS vault)"
-                className="flex-1 rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
+                placeholder="API key (OS vault)"
+                className="h-8 flex-1 rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113] px-2.5 text-[12px] text-[#ededed]"
               />
-              <button
-                type="button"
+              <StatefulButton
                 onClick={() => {
                   if (secretInput.trim() && credentialRef.trim()) {
                     onSaveCredential(credentialRef.trim(), secretInput.trim());
                     setSecretInput('');
                   }
                 }}
-                className="rounded bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
               >
-                Save Key
-              </button>
+                Save key
+              </StatefulButton>
             </div>
           </div>
         )}
 
         <div className="flex items-center justify-between gap-2 pt-1">
-          <label className="flex items-center gap-1 text-[11px] text-slate-400">
-            Temp
+          <label className="flex items-center gap-2 text-[12px] text-[#a1a1a6]">
+            <span>Temperature</span>
             <input
               type="text"
               value={temperature}
               onChange={(e) => setTemperature(e.target.value)}
-              className="w-12 rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-200"
+              className="h-7 w-14 rounded-[6px] border border-[#ededed]/[0.08] bg-[#111113] px-2 font-mono text-[12px] tabular-nums text-[#ededed]"
             />
           </label>
-          <button
-            type="button"
-            onClick={handleSaveModel}
-            className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-500"
-          >
-            Save Model
-          </button>
+          <HoverBorderGradientButton onClick={handleSaveModel}>Save model</HoverBorderGradientButton>
         </div>
       </div>
     </div>
