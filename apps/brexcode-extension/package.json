@@ -1,6 +1,6 @@
 {
   "name": "brexcode-ai",
-  "displayName": "BrexCode AI",
+  "displayName": "BrexCode",
   "description": "AI-native coding assistant and autonomous agent integration for BrexCode.",
   "version": "0.1.0",
   "publisher": "brexcode",
@@ -24,6 +24,7 @@
   "contributes": {
     "configurationDefaults": {
       "workbench.colorTheme": "BrexCode Dark",
+      "workbench.startupEditor": "none",
       "chat.disableAIFeatures": true,
       "chat.commandCenter.enabled": false,
       "workbench.secondarySideBar.defaultVisibility": "visibleInWorkspace",
@@ -33,7 +34,7 @@
       "secondarySidebar": [
         {
           "id": "brexcode",
-          "title": "BrexCode AI",
+          "title": "BrexCode",
           "icon": "media/brexcode-activity.svg"
         }
       ]
@@ -43,7 +44,7 @@
         {
           "type": "webview",
           "id": "brexcode.aiSidebar",
-          "name": "BrexCode AI"
+          "name": "BrexCode"
         }
       ]
     },

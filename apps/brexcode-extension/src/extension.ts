@@ -470,7 +470,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="stylesheet" href="${styleUri.toString()}" />
-    <title>BrexCode AI</title>
+    <title>BrexCode</title>
   </head>
   <body>
     <div id="root"></div>
@@ -481,7 +481,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  const output = vscode.window.createOutputChannel('BrexCode AI');
+  const output = vscode.window.createOutputChannel('BrexCode');
   const engineUrl = process.env.BREXCODE_ENGINE_URL || 'http://127.0.0.1:4389';
   output.appendLine(`BrexCode AI extension activated (engine=${engineUrl}).`);
   const provider = new BrexCodeSidebarProvider(context.extensionUri, output, engineUrl);

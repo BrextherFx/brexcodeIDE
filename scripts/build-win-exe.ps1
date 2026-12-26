@@ -49,6 +49,9 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "gulp vscode-win32-x64-min failed" }
 
   if ($WithInstaller) {
+    npm run gulp vscode-win32-x64-inno-updater
+    if ($LASTEXITCODE -ne 0) { throw "gulp vscode-win32-x64-inno-updater failed" }
+
     npm run gulp vscode-win32-x64-user-setup
     if ($LASTEXITCODE -ne 0) { throw "gulp vscode-win32-x64-user-setup failed" }
   }

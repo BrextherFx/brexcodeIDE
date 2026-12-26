@@ -448,7 +448,7 @@ export function DesktopApp(): React.JSX.Element {
         {/* BrexCode AI Panel */}
         <aside className="flex w-96 flex-col border-l border-slate-800 bg-[#0d121c]">
           <div className="flex items-center justify-between border-b border-slate-800 bg-[#080b12] px-3 py-2">
-            <span className="text-xs font-semibold text-slate-100">BREX AI</span>
+            <span className="text-xs font-semibold text-slate-100">BrexCode</span>
             <ModeSwitcher mode={mode} onChange={setMode} />
           </div>
           <div className="border-b border-slate-800 p-2.5">

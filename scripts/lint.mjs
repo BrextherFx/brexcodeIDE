@@ -54,8 +54,8 @@ for (const root of sourceRoots) {
 
 const brandingPath = path.join(repoRoot, 'resources', 'branding', 'product.json');
 const branding = JSON.parse(fs.readFileSync(brandingPath, 'utf8'));
-if (branding.nameLong !== 'BrexCode AI' || branding.extensionsGallery?.serviceUrl?.includes('visualstudio.com')) {
-  errors.push('resources/branding/product.json must use BrexCode AI branding and non-Microsoft gallery');
+if (!/^BrexCode(\s+AI)?$/.test(branding.nameLong ?? '') || branding.nameShort !== 'BrexCode' || branding.extensionsGallery?.serviceUrl?.includes('visualstudio.com')) {
+  errors.push('resources/branding/product.json must use BrexCode branding and non-Microsoft gallery');
 }
 
 const cargoFmt = spawnSync('cargo', ['fmt', '--all', '--', '--check'], {

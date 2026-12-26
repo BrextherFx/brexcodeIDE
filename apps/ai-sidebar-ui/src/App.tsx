@@ -31,7 +31,6 @@ import {
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
-  Terminal,
   X,
 } from 'lucide-react';
 
@@ -335,7 +334,22 @@ export function App(): React.JSX.Element {
     <div className="flex h-screen flex-col overflow-x-hidden bg-[#111113] text-[#ededed]">
       <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[#ededed]/[0.08] bg-[#161618] px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <Terminal size={15} strokeWidth={1.5} className="shrink-0 text-[#a1a1a6]" />
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            className="h-4 w-4 shrink-0 text-[#ededed]"
+          >
+            <rect x="4" y="4" width="2.7" height="16" rx="0.8" fill="currentColor" />
+            <path
+              d="M9.2 5.4H17.8L10.2 11.4C9.5 12 9.2 12.9 9.2 14.3C9.2 17.2 10.6 18.6 14.0 18.6H18.2C19.4 18.6 20.0 17.8 20.3 15.8"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <rect x="16.8" y="10.8" width="2.8" height="2.8" rx="0.8" fill="#3b82f6" />
+          </svg>
           <span className="truncate text-[13px] font-medium tracking-tight text-[#ededed]">BrexCode</span>
           <span
             title={engineConnected ? 'AI Engine online' : 'AI Engine offline'}

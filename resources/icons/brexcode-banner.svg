@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 340" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0E0E11" />
+      <stop offset="55%" stop-color="#141418" />
+      <stop offset="100%" stop-color="#0D0D10" />
+    </linearGradient>
+    <radialGradient id="spot" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(260 170) scale(360 220)">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="badge-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1F1F26" />
+      <stop offset="100%" stop-color="#0E0E12" />
+    </linearGradient>
+    <linearGradient id="yi" x1="192" y1="146" x2="380" y2="366" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5F5F7" />
+      <stop offset="76%" stop-color="#E4E4E7" />
+      <stop offset="100%" stop-color="#60A5FA" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="340" rx="24" fill="url(#bg)" />
+  <rect width="1280" height="340" rx="24" fill="url(#spot)" />
+  <rect x="1" y="1" width="1278" height="338" rx="23" stroke="#EDEDED" stroke-opacity="0.09" stroke-width="2" />
+
+  <line x1="0" y1="84" x2="1280" y2="84" stroke="#EDEDED" stroke-opacity="0.035" />
+  <line x1="0" y1="256" x2="1280" y2="256" stroke="#EDEDED" stroke-opacity="0.035" />
+  <line x1="400" y1="0" x2="400" y2="340" stroke="#EDEDED" stroke-opacity="0.035" />
+
+  <g transform="translate(128 70) scale(0.39)">
+    <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#badge-bg)" stroke="#EDEDED" stroke-opacity="0.16" stroke-width="4" />
+    <rect x="130" y="128" width="38" height="254" rx="10" fill="#EDEDED" />
+    <path d="M 194 148 H 338 C 350 148 355 162 344 170 L 210 256 C 200 264 194 278 194 302 C 194 342 214 364 268 364 H 346 C 364 364 374 352 378 320" stroke="url(#yi)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" />
+    <rect x="330" y="238" width="38" height="38" rx="10" fill="#3B82F6" />
+  </g>
+
+  <text x="436" y="160" fill="#EDEDED" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="68" font-weight="600" letter-spacing="-2">BrexCode</text>
+  <text x="438" y="208" fill="#A1A1A6" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="22" font-weight="400">Local-first AI development environment for Windows and Linux</text>
+
+  <g transform="translate(438 238)">
+    <rect width="128" height="32" rx="8" fill="#19191C" stroke="#EDEDED" stroke-opacity="0.1" />
+    <text x="64" y="21" text-anchor="middle" fill="#EDEDED" font-family="Consolas, monospace" font-size="13">TypeScript</text>
+
+    <rect x="140" width="96" height="32" rx="8" fill="#19191C" stroke="#EDEDED" stroke-opacity="0.1" />
+    <text x="188" y="21" text-anchor="middle" fill="#EDEDED" font-family="Consolas, monospace" font-size="13">Rust</text>
+
+    <rect x="248" width="136" height="32" rx="8" fill="#19191C" stroke="#EDEDED" stroke-opacity="0.1" />
+    <text x="316" y="21" text-anchor="middle" fill="#EDEDED" font-family="Consolas, monospace" font-size="13">Local + Cloud</text>
+
+    <rect x="396" width="144" height="32" rx="8" fill="#19191C" stroke="#3B82F6" stroke-opacity="0.35" />
+    <circle cx="416" cy="16" r="4" fill="#3B82F6" />
+    <text x="478" y="21" text-anchor="middle" fill="#EDEDED" font-family="Consolas, monospace" font-size="13">Agentic IDE</text>
+  </g>
+</svg>

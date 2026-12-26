@@ -24,7 +24,7 @@ jobs:
       - run: pnpm install --frozen-lockfile || pnpm install
       - run: cargo build --bin brexcode-core --release
       - run: pnpm build
-      - name: Hydrate, compile & package Code OSS (Windows x64)
+      - name: Hydrate, compile & package BrexCode (Windows x64)
         shell: pwsh
         run: |
           .\scripts\setup-code-oss.ps1
@@ -36,13 +36,18 @@ jobs:
           Push-Location upstream\code-oss
           $env:NODE_OPTIONS = "--max-old-space-size=8192"
           npm run gulp vscode-win32-x64-min
+          npm run gulp vscode-win32-x64-inno-updater
+          npm run gulp vscode-win32-x64-user-setup
           Pop-Location
           New-Item -ItemType Directory -Force -Path dist-release | Out-Null
-          Compress-Archive -Path "upstream\VSCode-win32-x64\*" -DestinationPath "dist-release\BrexCode-AI-win32-x64-portable.zip" -Force
+          $ver = "${{ github.ref_name }}".TrimStart('v')
+          if (-not $ver) { $ver = "dev" }
+          Compress-Archive -Path "upstream\VSCode-win32-x64\*" -DestinationPath "dist-release\BrexCode-$ver-win32-x64-portable.zip" -Force
+          Copy-Item "upstream\code-oss\.build\win32-x64\user-setup\BrexCodeSetup.exe" "dist-release\BrexCode-$ver-win32-x64-Setup.exe" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: brexcode-win32-x64
-          path: dist-release/BrexCode-AI-win32-x64-portable.zip
+          path: dist-release/*
 
   build-linux:
     runs-on: ubuntu-24.04
@@ -64,7 +69,7 @@ jobs:
       - run: pnpm install --frozen-lockfile || pnpm install
       - run: cargo build --bin brexcode-core --release
       - run: pnpm build
-      - name: Hydrate, compile & package Code OSS (Linux x64)
+      - name: Hydrate, compile & package BrexCode (Linux x64)
         run: |
           bash scripts/setup-code-oss.sh
           cd upstream/code-oss
@@ -78,7 +83,9 @@ jobs:
           npm run gulp vscode-linux-x64-build-rpm
           cd ../..
           mkdir -p dist-release
-          tar -czf dist-release/BrexCode-AI-linux-x64-portable.tar.gz -C upstream VSCode-linux-x64
+          VER="${GITHUB_REF_NAME#v}"
+          [ -z "$VER" ] && VER="dev"
+          tar -czf "dist-release/BrexCode-$VER-linux-x64-portable.tar.gz" -C upstream VSCode-linux-x64
           cp upstream/code-oss/.build/linux/deb/amd64/deb/*.deb dist-release/ || true
           cp upstream/code-oss/.build/linux/rpm/x86_64/*.rpm dist-release/ || true
       - uses: actions/upload-artifact@v4
@@ -98,4 +105,3 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: release-assets/*
-          generate_release_notes: true
