@@ -47,4 +47,11 @@ if (fs.existsSync(iconSrc)) {
   fs.copyFileSync(iconSrc, linuxIconTarget);
 }
 
+const icoSrc = path.join(repoRoot, 'resources', 'icons', 'brexcode.ico');
+const winIconTarget = path.join(codeOssDir, 'resources', 'win32', 'code.ico');
+if (fs.existsSync(icoSrc)) {
+  fs.mkdirSync(path.dirname(winIconTarget), { recursive: true });
+  fs.copyFileSync(icoSrc, winIconTarget);
+}
+
 console.log('[BrexCode] Applied product.json branding, icons, and built-in extension into upstream/code-oss.');

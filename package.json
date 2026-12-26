@@ -17,7 +17,8 @@
     "build:rust": "cargo build --workspace",
     "package:win": "pnpm --filter @brexcode/desktop package:win",
     "check:prereqs": "node scripts/check-prereqs.mjs",
-    "codeoss:brand": "node scripts/apply-branding.mjs"
+    "codeoss:brand": "node scripts/apply-branding.mjs",
+    "codeoss:launch": "powershell -ExecutionPolicy Bypass -File scripts/launch-code-oss.ps1"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

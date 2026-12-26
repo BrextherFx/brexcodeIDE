@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 export interface BrexCodeDesktopApi {
   getEngineUrl(): Promise<string>;
+  getEngineToken(): Promise<string>;
   getInitialWorkspace(): Promise<string>;
   openFolderDialog(): Promise<string | null>;
   listFiles(workspaceRoot: string): Promise<string[]>;
@@ -16,6 +17,7 @@ export interface BrexCodeDesktopApi {
 
 const api: BrexCodeDesktopApi = {
   getEngineUrl: () => ipcRenderer.invoke('brexcode:get-engine-url'),
+  getEngineToken: () => ipcRenderer.invoke('brexcode:get-engine-token'),
   getInitialWorkspace: () => ipcRenderer.invoke('brexcode:get-initial-workspace'),
   openFolderDialog: () => ipcRenderer.invoke('brexcode:open-folder-dialog'),
   listFiles: (workspaceRoot) => ipcRenderer.invoke('brexcode:list-files', workspaceRoot),

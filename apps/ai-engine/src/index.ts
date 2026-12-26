@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -25,6 +26,7 @@ export interface AiEngineOptions {
   host?: string;
   dbPath?: string;
   localOnlyMode?: boolean;
+  authToken?: string;
   fetchImpl?: typeof fetch;
 }
 
@@ -65,6 +67,7 @@ export async function createAiEngineServer(options: AiEngineOptions = {}): Promi
   const retriever = new HybridRetriever(db);
   const tools = new ToolRegistry();
   const orchestrator = new AgentOrchestrator(db, models, tools, retriever);
+  const authToken = options.authToken ?? process.env.BREXCODE_ENGINE_TOKEN;
 
   const server = http.createServer(async (req, res) => {
     setCorsHeaders(res);
@@ -75,6 +78,10 @@ export async function createAiEngineServer(options: AiEngineOptions = {}): Promi
     }
 
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+
+    if (authToken && url.pathname !== '/health' && !isAuthorizedRequest(req, authToken)) {
+      return sendJson(res, 401, { error: 'Unauthorized: invalid or missing bearer token.' });
+    }
 
     try {
       if (req.method === 'GET' && url.pathname === '/health') {
@@ -187,15 +194,44 @@ export async function createAiEngineServer(options: AiEngineOptions = {}): Promi
 
       if (req.method === 'POST' && url.pathname === '/patches/apply') {
         const body = await readJsonBody<{ workspaceRoot: string; patch: ProposedPatch }>(req);
+        const ws = db.upsertWorkspace(body.workspaceRoot);
         const resolved = resolveWorkspacePath(body.workspaceRoot, body.patch.relativePath);
         if (isSecretRelativePath(resolved.relativePath)) {
           return sendJson(res, 403, { error: 'Refusing to write secret file.' });
         }
+        const currentOnDisk = fs.existsSync(resolved.absolutePath)
+          ? fs.readFileSync(resolved.absolutePath, 'utf8')
+          : body.patch.originalContent;
+        db.savePatchSnapshot({
+          id: body.patch.id,
+          workspaceId: ws.id,
+          relativePath: resolved.relativePath,
+          originalContent: currentOnDisk,
+          proposedContent: body.patch.proposedContent,
+          state: 'applied',
+        });
         fs.mkdirSync(path.dirname(resolved.absolutePath), { recursive: true });
         fs.writeFileSync(resolved.absolutePath, body.patch.proposedContent, 'utf8');
         return sendJson(res, 200, {
           patch: { ...body.patch, state: 'applied' },
+          snapshotId: body.patch.id,
         });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/patches/rollback') {
+        const body = await readJsonBody<{ workspaceRoot: string; snapshotId: string }>(req);
+        const snap = db.getPatchSnapshot(body.snapshotId);
+        if (!snap) {
+          return sendJson(res, 404, { error: `Snapshot not found: ${body.snapshotId}` });
+        }
+        const resolved = resolveWorkspacePath(body.workspaceRoot, snap.relativePath);
+        if (isSecretRelativePath(resolved.relativePath)) {
+          return sendJson(res, 403, { error: 'Refusing to write secret file.' });
+        }
+        fs.mkdirSync(path.dirname(resolved.absolutePath), { recursive: true });
+        fs.writeFileSync(resolved.absolutePath, snap.originalContent, 'utf8');
+        db.markSnapshotRestored(snap.id);
+        return sendJson(res, 200, { ok: true, snapshotId: snap.id, relativePath: snap.relativePath });
       }
 
       return sendJson(res, 404, { error: `Not found: ${url.pathname}` });
@@ -238,7 +274,16 @@ export async function createAiEngineServer(options: AiEngineOptions = {}): Promi
 function setCorsHeaders(res: http.ServerResponse): void {
   res.setHeader('access-control-allow-origin', '*');
   res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
-  res.setHeader('access-control-allow-headers', 'content-type');
+  res.setHeader('access-control-allow-headers', 'content-type, authorization');
+}
+
+function isAuthorizedRequest(req: http.IncomingMessage, expectedToken: string): boolean {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return false;
+  const provided = header.slice('Bearer '.length).trim();
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expectedToken, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 function sendJson(res: http.ServerResponse, status: number, payload: unknown): void {

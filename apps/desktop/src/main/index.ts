@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createAiEngineServer, type AiEngineInstance } from '@brexcode/ai-engine';
@@ -13,14 +14,15 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 let mainWindow: BrowserWindow | null = null;
 let aiEngine: AiEngineInstance | null = null;
 let engineUrl = 'http://127.0.0.1:4389';
+const engineAuthToken = randomUUID();
 
 async function startEngine(): Promise<void> {
   try {
-    aiEngine = await createAiEngineServer({ port: 4389 });
+    aiEngine = await createAiEngineServer({ port: 4389, authToken: engineAuthToken });
     engineUrl = `http://127.0.0.1:${aiEngine.port}`;
   } catch {
     // Port 4389 may already be running externally or occupied; bind ephemeral port.
-    aiEngine = await createAiEngineServer({ port: 0 });
+    aiEngine = await createAiEngineServer({ port: 0, authToken: engineAuthToken });
     engineUrl = `http://127.0.0.1:${aiEngine.port}`;
   }
 }
@@ -59,6 +61,7 @@ function createWindow(): void {
 
 function registerIpcHandlers(): void {
   ipcMain.handle('brexcode:get-engine-url', () => engineUrl);
+  ipcMain.handle('brexcode:get-engine-token', () => engineAuthToken);
 
   ipcMain.handle('brexcode:get-initial-workspace', () => {
     const argDir = process.argv

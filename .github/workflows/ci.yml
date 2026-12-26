@@ -26,4 +26,5 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build
       - run: pnpm test
+      - run: cargo clippy --workspace -- -D warnings
       - run: cargo test --workspace

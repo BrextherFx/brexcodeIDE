@@ -14,8 +14,16 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
 
   constructor(
     private readonly extensionUri: vscode.Uri,
-    private readonly engineUrl = process.env.BREXCODE_ENGINE_URL || 'http://127.0.0.1:4389'
+    private readonly engineUrl = process.env.BREXCODE_ENGINE_URL || 'http://127.0.0.1:4389',
+    private readonly authToken = process.env.BREXCODE_ENGINE_TOKEN
   ) {}
+
+  private authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+    return {
+      ...extra,
+      ...(this.authToken ? { authorization: `Bearer ${this.authToken}` } : {}),
+    };
+  }
 
   resolveWebviewView(webviewView: vscode.WebviewView): void {
     this.view = webviewView;
@@ -48,7 +56,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
     if (!root) return;
     const res = await fetch(`${this.engineUrl}/workspaces/index`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: this.authHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify({ workspaceRoot: root }),
     });
     if (res.ok) {
@@ -62,7 +70,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
   private async handleMessage(msg: { type: string; [key: string]: unknown }): Promise<void> {
     if (msg.type === 'ready') {
       try {
-        const res = await fetch(`${this.engineUrl}/models`);
+        const res = await fetch(`${this.engineUrl}/models`, { headers: this.authHeaders() });
         const data = res.ok ? ((await res.json()) as { models?: unknown[]; localOnlyMode?: boolean }) : {};
         await this.view?.webview.postMessage({
           type: 'init',
@@ -101,7 +109,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
       if (!root) return;
       const res = await fetch(`${this.engineUrl}/patches/apply`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: this.authHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({ workspaceRoot: root, patch: msg.patch }),
       });
       if (res.ok) {
@@ -141,7 +149,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
     try {
       const res = await fetch(`${this.engineUrl}/agent/run`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: this.authHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({
           workspaceRoot: root,
           mode: msg.mode,

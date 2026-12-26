@@ -37,6 +37,7 @@ interface UiMessage {
 export function DesktopApp(): React.JSX.Element {
   const desktop = window.brexcodeDesktop;
   const [engineUrl, setEngineUrl] = useState('http://127.0.0.1:4389');
+  const [engineToken, setEngineToken] = useState('');
   const [workspaceRoot, setWorkspaceRoot] = useState('');
   const [files, setFiles] = useState<string[]>([]);
   const [fileFilter, setFileFilter] = useState('');
@@ -69,7 +70,9 @@ export function DesktopApp(): React.JSX.Element {
   useEffect(() => {
     async function boot() {
       const url = desktop ? await desktop.getEngineUrl() : 'http://127.0.0.1:4389';
+      const token = desktop ? await desktop.getEngineToken() : '';
       setEngineUrl(url);
+      setEngineToken(token);
       if (desktop) {
         const initialRoot = await desktop.getInitialWorkspace();
         setWorkspaceRoot(initialRoot);
@@ -82,7 +85,9 @@ export function DesktopApp(): React.JSX.Element {
           setActivePath(first);
         }
       }
-      const res = await fetch(`${url}/models`).catch(() => null);
+      const res = await fetch(`${url}/models`, {
+        headers: token ? { authorization: `Bearer ${token}` } : undefined,
+      }).catch(() => null);
       if (res?.ok) {
         const data = (await res.json()) as { models?: ModelConfig[]; localOnlyMode?: boolean };
         if (data.models) {
@@ -137,12 +142,19 @@ export function DesktopApp(): React.JSX.Element {
     setAiStatus(`Saved ${activeTab.relativePath}`);
   }
 
+  function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+    return {
+      ...extra,
+      ...(engineToken ? { authorization: `Bearer ${engineToken}` } : {}),
+    };
+  }
+
   async function indexWorkspace(): Promise<void> {
     if (!workspaceRoot) return;
     setAiStatus('Indexing workspace...');
     const res = await fetch(`${engineUrl}/workspaces/index`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify({ workspaceRoot }),
     });
     if (res.ok) {
@@ -216,7 +228,7 @@ export function DesktopApp(): React.JSX.Element {
     try {
       const res = await fetch(`${engineUrl}/agent/run`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: authHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({
           workspaceRoot,
           mode,
@@ -257,7 +269,7 @@ export function DesktopApp(): React.JSX.Element {
     if (!workspaceRoot) return;
     const res = await fetch(`${engineUrl}/patches/apply`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify({ workspaceRoot, patch }),
     });
     if (res.ok) {

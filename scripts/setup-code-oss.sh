@@ -2,7 +2,7 @@
 set -euo pipefail
 
 UPSTREAM_REPO="${1:-https://github.com/microsoft/vscode.git}"
-TAG="${2:-1.100.0}"
+TAG="${2:-1.112.0}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET_DIR="$REPO_ROOT/upstream/code-oss"
 

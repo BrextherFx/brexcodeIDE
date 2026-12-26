@@ -131,21 +131,156 @@ CREATE TABLE IF NOT EXISTS user_settings (
   value_json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  applied_at TEXT NOT NULL
+);
 `;
+
+const MIGRATIONS: Array<{ version: number; name: string; sql: string }> = [
+  {
+    version: 1,
+    name: '0001_initial_schema',
+    sql: 'SELECT 1;',
+  },
+  {
+    version: 2,
+    name: '0002_patch_snapshots',
+    sql: `
+      CREATE TABLE IF NOT EXISTS patch_snapshots (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+        relative_path TEXT NOT NULL,
+        original_content TEXT NOT NULL,
+        proposed_content TEXT NOT NULL,
+        state TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        restored_at TEXT
+      );
+    `,
+  },
+];
+
+export interface PatchSnapshotRecord {
+  id: string;
+  workspaceId: string;
+  relativePath: string;
+  originalContent: string;
+  proposedContent: string;
+  state: string;
+  createdAt: string;
+  restoredAt?: string;
+}
 
 export class BrexCodeDatabase {
   private readonly db: DatabaseSync;
+  private readonly dbPath: string;
 
   constructor(dbPath: string) {
+    this.dbPath = dbPath;
     if (dbPath !== ':memory:') {
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     }
     this.db = new DatabaseSync(dbPath);
     this.db.exec(SCHEMA_SQL);
+    this.applyMigrations();
   }
 
   close(): void {
     this.db.close();
+  }
+
+  runInTransaction<T>(fn: () => T): T {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      this.db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  private applyMigrations(): void {
+    const appliedRows = this.db.prepare('SELECT version FROM schema_migrations').all() as Array<{ version: number }>;
+    const applied = new Set(appliedRows.map((r) => Number(r.version)));
+
+    for (const migration of MIGRATIONS) {
+      if (applied.has(migration.version)) continue;
+      this.runInTransaction(() => {
+        this.db.exec(migration.sql);
+        this.db
+          .prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)')
+          .run(migration.version, migration.name, new Date().toISOString());
+      });
+    }
+  }
+
+  listAppliedMigrations(): Array<{ version: number; name: string; appliedAt: string }> {
+    const rows = this.db
+      .prepare('SELECT version, name, applied_at FROM schema_migrations ORDER BY version ASC')
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((r) => ({
+      version: Number(r.version),
+      name: String(r.name),
+      appliedAt: String(r.applied_at),
+    }));
+  }
+
+  backupTo(destinationPath: string): void {
+    const resolved = path.resolve(destinationPath);
+    fs.mkdirSync(path.dirname(resolved), { recursive: true });
+    if (fs.existsSync(resolved)) {
+      fs.unlinkSync(resolved);
+    }
+    const escaped = resolved.replace(/'/g, "''");
+    this.db.exec(`VACUUM INTO '${escaped}'`);
+  }
+
+  savePatchSnapshot(snapshot: Omit<PatchSnapshotRecord, 'createdAt' | 'restoredAt'>): PatchSnapshotRecord {
+    const createdAt = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO patch_snapshots (id, workspace_id, relative_path, original_content, proposed_content, state, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET state = excluded.state`
+      )
+      .run(
+        snapshot.id,
+        snapshot.workspaceId,
+        snapshot.relativePath,
+        snapshot.originalContent,
+        snapshot.proposedContent,
+        snapshot.state,
+        createdAt
+      );
+    return { ...snapshot, createdAt };
+  }
+
+  getPatchSnapshot(snapshotId: string): PatchSnapshotRecord | undefined {
+    const r = this.db.prepare('SELECT * FROM patch_snapshots WHERE id = ?').get(snapshotId) as
+      | Record<string, unknown>
+      | undefined;
+    if (!r) return undefined;
+    return {
+      id: String(r.id),
+      workspaceId: String(r.workspace_id),
+      relativePath: String(r.relative_path),
+      originalContent: String(r.original_content),
+      proposedContent: String(r.proposed_content),
+      state: String(r.state),
+      createdAt: String(r.created_at),
+      restoredAt: r.restored_at ? String(r.restored_at) : undefined,
+    };
+  }
+
+  markSnapshotRestored(snapshotId: string): void {
+    this.db
+      .prepare('UPDATE patch_snapshots SET state = ?, restored_at = ? WHERE id = ?')
+      .run('rolled_back', new Date().toISOString(), snapshotId);
   }
 
   upsertWorkspace(rootPath: string, name = path.basename(rootPath)): WorkspaceRecord {
@@ -399,32 +534,34 @@ export class BrexCodeDatabase {
   }
 
   replaceFileChunks(fileId: string, chunks: CodeChunkRecord[]): void {
-    this.db.prepare('DELETE FROM code_chunks_fts WHERE chunk_id IN (SELECT id FROM code_chunks WHERE file_id = ?)').run(fileId);
-    this.db.prepare('DELETE FROM code_chunks WHERE file_id = ?').run(fileId);
+    this.runInTransaction(() => {
+      this.db.prepare('DELETE FROM code_chunks_fts WHERE chunk_id IN (SELECT id FROM code_chunks WHERE file_id = ?)').run(fileId);
+      this.db.prepare('DELETE FROM code_chunks WHERE file_id = ?').run(fileId);
 
-    const insertChunk = this.db.prepare(
-      `INSERT INTO code_chunks (id, file_id, workspace_id, relative_path, symbol_name, symbol_kind, start_line, end_line, content, sha256)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
-    const insertFts = this.db.prepare(
-      'INSERT INTO code_chunks_fts (chunk_id, workspace_id, relative_path, symbol_name, content) VALUES (?, ?, ?, ?, ?)'
-    );
-
-    for (const chunk of chunks) {
-      insertChunk.run(
-        chunk.id,
-        chunk.fileId,
-        chunk.workspaceId,
-        chunk.relativePath,
-        chunk.symbolName ?? null,
-        chunk.symbolKind ?? null,
-        chunk.startLine,
-        chunk.endLine,
-        chunk.content,
-        chunk.sha256
+      const insertChunk = this.db.prepare(
+        `INSERT INTO code_chunks (id, file_id, workspace_id, relative_path, symbol_name, symbol_kind, start_line, end_line, content, sha256)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
-      insertFts.run(chunk.id, chunk.workspaceId, chunk.relativePath, chunk.symbolName ?? '', chunk.content);
-    }
+      const insertFts = this.db.prepare(
+        'INSERT INTO code_chunks_fts (chunk_id, workspace_id, relative_path, symbol_name, content) VALUES (?, ?, ?, ?, ?)'
+      );
+
+      for (const chunk of chunks) {
+        insertChunk.run(
+          chunk.id,
+          chunk.fileId,
+          chunk.workspaceId,
+          chunk.relativePath,
+          chunk.symbolName ?? null,
+          chunk.symbolKind ?? null,
+          chunk.startLine,
+          chunk.endLine,
+          chunk.content,
+          chunk.sha256
+        );
+        insertFts.run(chunk.id, chunk.workspaceId, chunk.relativePath, chunk.symbolName ?? '', chunk.content);
+      }
+    });
   }
 
   searchChunksFts(workspaceId: string, query: string, limit = 12): Array<{ chunk: CodeChunkRecord; rank: number }> {
