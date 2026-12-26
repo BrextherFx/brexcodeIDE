@@ -1,0 +1,9 @@
+[package]
+name = "brexcode-search"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+brexcode-filesystem = { path = "../filesystem" }
+brexcode-security = { path = "../security" }

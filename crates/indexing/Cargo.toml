@@ -1,0 +1,8 @@
+[package]
+name = "brexcode-indexing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+brexcode-filesystem = { path = "../filesystem" }

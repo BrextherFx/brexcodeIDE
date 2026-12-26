@@ -1,0 +1,29 @@
+# Dependencies & build outputs
+node_modules/
+.pnpm-store/
+.turbo/
+dist/
+out/
+build/
+target/
+*.tsbuildinfo
+
+# Upstream Code OSS fork (managed as separate tree/submodule)
+upstream/code-oss/
+apps/brexcode-extension/media/
+apps/brexcode-extension/themes/
+
+# Local SQLite databases, logs, caches, secrets
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+.brexcode/
+logs/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log

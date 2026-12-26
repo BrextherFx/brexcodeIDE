@@ -1,0 +1,27 @@
+{
+  "name": "brexcode",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BrexCode AI — AI-native desktop development environment built on Code OSS, TypeScript, and Rust",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:rust": "cargo test --workspace",
+    "build:rust": "cargo build --workspace",
+    "check:prereqs": "node scripts/check-prereqs.mjs",
+    "codeoss:brand": "node scripts/apply-branding.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}

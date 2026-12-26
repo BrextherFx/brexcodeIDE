@@ -1,0 +1,31 @@
+{
+  "nameShort": "BrexCode",
+  "nameLong": "BrexCode AI",
+  "applicationName": "brexcode",
+  "dataFolderName": ".brexcode",
+  "win32MutexName": "brexcode",
+  "licenseName": "MIT",
+  "licenseUrl": "https://opensource.org/licenses/MIT",
+  "win32DirName": "BrexCode",
+  "win32NameVersion": "BrexCode AI",
+  "win32RegValueName": "BrexCode",
+  "win32AppUserModelId": "BrexCode.Desktop",
+  "win32ShellNameShort": "B&rexCode",
+  "darwinBundleIdentifier": "ai.brexcode.desktop",
+  "linuxIconName": "brexcode",
+  "reportIssueUrl": "https://github.com/brexcode/brexcode/issues",
+  "urlProtocol": "brexcode",
+  "extensionsGallery": {
+    "serviceUrl": "https://open-vsx.org/vscode/gallery",
+    "itemUrl": "https://open-vsx.org/vscode/item",
+    "resourceUrlTemplate": "https://open-vsx.org/vscode/unpkg/{publisher}/{name}/{version}/{path}",
+    "controlUrl": "",
+    "recommendationsUrl": ""
+  },
+  "builtInExtensions": [],
+  "brexcode": {
+    "brandVersion": "0.1.0",
+    "defaultColorTheme": "BrexCode Dark",
+    "aiEnginePort": 4389
+  }
+}

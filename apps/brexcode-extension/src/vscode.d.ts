@@ -1,0 +1,72 @@
+declare module 'vscode' {
+  export class Uri {
+    static file(path: string): Uri;
+    static parse(value: string): Uri;
+    static joinPath(base: Uri, ...pathSegments: string[]): Uri;
+    readonly fsPath: string;
+    toString(): string;
+  }
+
+  export interface Disposable {
+    dispose(): unknown;
+  }
+
+  export interface ExtensionContext {
+    readonly extensionUri: Uri;
+    readonly subscriptions: Disposable[];
+  }
+
+  export interface Webview {
+    options: { enableScripts?: boolean; localResourceRoots?: Uri[] };
+    html: string;
+    readonly cspSource: string;
+    asWebviewUri(localResource: Uri): Uri;
+    postMessage(message: unknown): Thenable<boolean>;
+    onDidReceiveMessage(listener: (message: unknown) => void): Disposable;
+  }
+
+  export interface WebviewView {
+    readonly webview: Webview;
+    show(preserveFocus?: boolean): void;
+  }
+
+  export interface WebviewViewProvider {
+    resolveWebviewView(webviewView: WebviewView): void | Thenable<void>;
+  }
+
+  export interface TextDocument {
+    readonly uri: Uri;
+    readonly languageId: string;
+    getText(): string;
+  }
+
+  export interface Selection {
+    readonly start: { readonly line: number };
+    readonly end: { readonly line: number };
+    readonly isEmpty: boolean;
+  }
+
+  export interface TextEditor {
+    readonly document: TextDocument;
+    readonly selection: Selection;
+  }
+
+  export namespace workspace {
+    export const workspaceFolders: ReadonlyArray<{ readonly uri: Uri }> | undefined;
+    export function asRelativePath(pathOrUri: Uri | string): string;
+    export function openTextDocument(options: { content?: string; language?: string }): Thenable<TextDocument>;
+  }
+
+  export namespace window {
+    export const activeTextEditor: TextEditor | undefined;
+    export function registerWebviewViewProvider(viewId: string, provider: WebviewViewProvider): Disposable;
+    export function onDidChangeActiveTextEditor(listener: (editor: TextEditor | undefined) => void): Disposable;
+    export function showInformationMessage(message: string): Thenable<string | undefined>;
+    export function showErrorMessage(message: string): Thenable<string | undefined>;
+  }
+
+  export namespace commands {
+    export function registerCommand(command: string, callback: (...args: unknown[]) => unknown): Disposable;
+    export function executeCommand(command: string, ...rest: unknown[]): Thenable<unknown>;
+  }
+}

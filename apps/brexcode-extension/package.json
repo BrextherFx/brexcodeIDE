@@ -1,0 +1,89 @@
+{
+  "name": "brexcode-ai",
+  "displayName": "BrexCode AI",
+  "description": "AI-native coding assistant and autonomous agent integration for BrexCode.",
+  "version": "0.1.0",
+  "publisher": "brexcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other",
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "brexcode",
+          "title": "BrexCode AI",
+          "icon": "media/brexcode-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "brexcode": [
+        {
+          "type": "webview",
+          "id": "brexcode.aiSidebar",
+          "name": "BrexCode AI"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "brexcode.openSidebar",
+        "title": "BrexCode: Open AI Sidebar"
+      },
+      {
+        "command": "brexcode.askAboutSelection",
+        "title": "BrexCode: Ask AI About Selection"
+      },
+      {
+        "command": "brexcode.editSelection",
+        "title": "BrexCode: Edit Selection with AI"
+      },
+      {
+        "command": "brexcode.indexWorkspace",
+        "title": "BrexCode: Index Workspace"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "brexcode.openSidebar",
+        "key": "ctrl+l",
+        "mac": "cmd+l"
+      },
+      {
+        "command": "brexcode.editSelection",
+        "key": "ctrl+i",
+        "mac": "cmd+i",
+        "when": "editorTextFocus"
+      }
+    ],
+    "themes": [
+      {
+        "label": "BrexCode Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/brexcode-dark.json"
+      }
+    ]
+  },
+  "scripts": {
+    "sync-assets": "node scripts/sync-assets.mjs",
+    "build": "node scripts/sync-assets.mjs && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@brexcode/shared-types": "workspace:*"
+  },
+  "devDependencies": {
+    "@brexcode/ai-sidebar-ui": "workspace:*"
+  }
+}

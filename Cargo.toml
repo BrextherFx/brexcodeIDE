@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/filesystem",
+  "crates/indexing",
+  "crates/search",
+  "crates/process-manager",
+  "crates/git-engine",
+  "crates/security",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
