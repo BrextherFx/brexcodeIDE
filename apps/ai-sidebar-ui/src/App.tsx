@@ -332,8 +332,8 @@ export function App(): React.JSX.Element {
 
   return (
     <div className="flex h-screen flex-col overflow-x-hidden bg-[#111113] text-[#ededed]">
-      <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[#ededed]/[0.08] bg-[#161618] px-3">
-        <div className="flex min-w-0 items-center gap-2">
+      <header className="flex h-11 shrink-0 items-center justify-between gap-1 border-b border-[#ededed]/[0.08] bg-[#161618] px-2.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           <svg
             aria-hidden="true"
             viewBox="0 0 24 24"
@@ -350,7 +350,7 @@ export function App(): React.JSX.Element {
             />
             <rect x="16.8" y="10.8" width="2.8" height="2.8" rx="0.8" fill="#3b82f6" />
           </svg>
-          <span className="truncate text-[13px] font-medium tracking-tight text-[#ededed]">BrexCode</span>
+          <span className="shrink-0 whitespace-nowrap text-[13px] font-medium tracking-tight text-[#ededed]">BrexCode</span>
           <span
             title={engineConnected ? 'AI Engine online' : 'AI Engine offline'}
             className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
@@ -363,7 +363,7 @@ export function App(): React.JSX.Element {
             </span>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
             title="Conversations"
@@ -371,13 +371,13 @@ export function App(): React.JSX.Element {
               setShowHistory((v) => !v);
               setShowSettings(false);
             }}
-            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-[7px] px-2 text-[12px] transition-colors duration-150 ${
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-[7px] px-1.5 text-[11px] transition-colors duration-150 ${
               showHistory
                 ? 'bg-[#222226] text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
                 : 'text-[#a1a1a6] hover:bg-[#19191c] hover:text-[#ededed]'
             }`}
           >
-            <History size={14} strokeWidth={1.5} className="text-[#85858b]" />
+            <History size={13} strokeWidth={1.5} className="text-[#85858b]" />
             <span>History</span>
           </button>
           <button
@@ -387,13 +387,13 @@ export function App(): React.JSX.Element {
               setShowSettings((v) => !v);
               setShowHistory(false);
             }}
-            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-[7px] px-2 text-[12px] transition-colors duration-150 ${
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-[7px] px-1.5 text-[11px] transition-colors duration-150 ${
               showSettings
                 ? 'bg-[#222226] text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
                 : 'text-[#a1a1a6] hover:bg-[#19191c] hover:text-[#ededed]'
             }`}
           >
-            <SlidersHorizontal size={14} strokeWidth={1.5} className="text-[#85858b]" />
+            <SlidersHorizontal size={13} strokeWidth={1.5} className="text-[#85858b]" />
             <span>Models</span>
           </button>
         </div>

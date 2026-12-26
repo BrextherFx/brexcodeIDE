@@ -12,9 +12,8 @@ dist-renderer/
 target/
 *.tsbuildinfo
 
-# Upstream Code OSS fork (managed as separate tree/submodule)
-upstream/code-oss/
-upstream/VSCode-*/
+# Upstream native Rust workbench + VS Code source trees (hydrated via scripts/setup-rscode.*)
+upstream/
 apps/brexcode-extension/media/
 apps/brexcode-extension/themes/
 

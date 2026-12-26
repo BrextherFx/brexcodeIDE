@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="resources/icons/brexcode-banner.png" alt="BrexCode — Local-first AI development environment" width="100%" />
+  <img src="resources/icons/brexcode-banner.png" alt="BrexCode — Native Rust AI IDE" width="100%" />
 </p>
 
 <p align="center">
-  <strong>AI-native desktop development environment for Windows and Linux</strong><br />
+  <strong>Native Rust + GPUI AI-native development environment for Windows and Linux</strong><br />
   <a href="https://github.com/BrextherFx/brexcodeIDE/releases">Releases</a> &middot;
   <a href="ARCHITECTURE.md">Architecture</a> &middot;
   <a href="docs/BUILD_WINDOWS.md">Windows Build</a> &middot;
@@ -15,7 +15,7 @@
 
 ## Overview
 
-**BrexCode** is a local-first AI code editor and autonomous engineering workbench built with **TypeScript**, **React**, **Tailwind CSS**, **SQLite FTS5**, **Tree-sitter WASM**, **Rust**, and an open-source Code OSS workbench core. It supports offline local inference via **LM Studio** and **Ollama** alongside **OpenAI**, **Anthropic**, **Google Gemini**, and custom OpenAI-compatible endpoints.
+**BrexCode** is a fast, local-first AI code editor and autonomous engineering workbench powered by a **native Rust + GPUI workbench** ([rokartur/rscode](https://github.com/rokartur/rscode)), **Bun extension host**, and **Zig `libghostty-vt` terminal**, integrated with BrexCode's **TypeScript AI orchestration engine**, **SQLite FTS5**, **Tree-sitter WASM**, and **Rust core worker crates**. It runs locally offline via **LM Studio** and **Ollama**, and connects to **OpenAI**, **Anthropic**, **Google Gemini**, or custom OpenAI-compatible endpoints.
 
 <p align="center">
   <img src="resources/icons/brexcode-1024.png" alt="BrexCode 乙 Emblem" width="96" />
@@ -29,15 +29,15 @@ Prebuilt binaries are published on [GitHub Releases](https://github.com/Brexther
 | --- | --- | --- |
 | **Windows x64** | Setup Installer | `BrexCode-<version>-win32-x64-Setup.exe` |
 | **Windows x64** | Portable ZIP | `BrexCode-<version>-win32-x64-portable.zip` |
-| **Linux x64** | Debian / Ubuntu | `*.deb` |
-| **Linux x64** | Fedora / RHEL | `*.rpm` |
+| **Linux x64** | Debian / Ubuntu | `*.deb` (via GitHub Actions Release workflow) |
+| **Linux x64** | Fedora / RHEL | `*.rpm` (via GitHub Actions Release workflow) |
 | **Linux x64** | Portable Tarball | `BrexCode-<version>-linux-x64-portable.tar.gz` |
 
 ## Key Capabilities
 
 | Area | Capabilities |
 | --- | --- |
-| **Workbench & Editor** | Full Code OSS editor, explorer, integrated terminal, debugging, Git view, LSP support, Open VSX extensions, and Graphite `BrexCode Dark` theme |
+| **Native Rust Workbench** | GPU-rendered GPUI editor, file explorer, command palette, TextMate + Tree-sitter highlighting, `libghostty-vt` integrated terminal, Git view, Open VSX extensions, WebView2/WebKitGTK sidebars, and `BrexCode Dark` theme |
 | **Three AI Modes** | **Ask** (read-only Q&A), **Edit** (scoped side-by-side diffs with rollback), **Agent** (multi-step planning, file edits, diagnostics, and verified test execution) |
 | **Codebase Intelligence** | Incremental `@vscode/tree-sitter-wasm` AST indexing, SQLite FTS5 lexical search, dependency graph retrieval, `.brexcoderules`, and token-budgeted context assembly |
 | **Model & Credential Vault** | Per-role routing (`chat`, `coding`, `agent`, `autocomplete`, `embeddings`, `code_review`), fallback chains, local-only mode, Windows DPAPI / Linux `libsecret` key storage |
@@ -48,43 +48,44 @@ Prebuilt binaries are published on [GitHub Releases](https://github.com/Brexther
 
 | Path | Responsibility |
 | --- | --- |
-| `upstream/code-oss` | Upstream-tracked workbench core hydrated and branded via `scripts/apply-branding.mjs` |
+| `upstream/rscode` | Hydrated native Rust + GPUI workbench over VS Code `1.151.0` (`scripts/setup-rscode.*` + `scripts/apply-branding.mjs`) |
 | `apps/brexcode-extension` | Built-in workbench extension (`Ctrl+L` sidebar, `Ctrl+I` inline edit, inline completions, diff review, diagnostics, Git intelligence) |
-| `apps/ai-sidebar-ui` | React + TypeScript + Tailwind CSS v4 webview sidebar UI |
-| `apps/ai-engine` | Localhost HTTP/NDJSON AI server (`127.0.0.1:4389`) with Bearer token authentication |
+| `apps/ai-sidebar-ui` | React 19 + TypeScript + Tailwind CSS v4 webview sidebar UI |
+| `apps/ai-engine` | Localhost HTTP/NDJSON AI server (`127.0.0.1:4389`) running on Bun/Node with Bearer token authentication |
 | `packages/*` | Shared TypeScript modules (`shared-types`, `config`, `database`, `model-providers`, `tool-registry`, `codebase-indexer`, `code-retrieval`, `agent-core`, `mcp-client`, `ui-components`) |
 | `crates/*` | Rust workspace (`security`, `filesystem`, `indexing`, `search`, `process-manager`, `git-engine`, `brexcode-core`) |
-| `resources/*` | Custom `乙` emblem icons (`.svg`, `.ico`, `.png`, Inno `.bmp`), `product.json` branding overlay, `BrexCode Dark` theme, and default prompts |
+| `resources/*` | Custom `乙` emblem icons (`.svg`, `.ico`, `.png`, Inno `.bmp`, GPUI `brexcode-gpui-letterpress.svg`), branding overlays, `BrexCode Dark` theme, and default prompts |
 | `tests/*` | Package unit tests, loopback TCP provider/security integration tests, agent eval benchmarks, and Playwright headless Chromium E2E tests |
 
 ## Development Setup
 
 ```powershell
-# 1. Verify local prerequisites (Node 22/24, pnpm 12, Rust toolchain, C++ Build Tools)
+# 1. Verify workspace prerequisites
 pnpm check:prereqs
 
-# 2. Install workspace packages, build TypeScript & Rust core, and run checks
+# 2. Install dependencies, build BrexCode crates & packages, and run tests
 pnpm install
-pnpm build
 cargo build --bin brexcode-core --release
+pnpm build
 pnpm typecheck
 pnpm lint
 pnpm test
 cargo test --workspace
 
-# 3. Launch BrexCode workbench
-.\scripts\launch-code-oss.ps1
+# 3. Hydrate, brand, build native GPUI BrexCode, and launch on Windows
+.\scripts\setup-rscode.ps1
+.\scripts\build-win-exe.ps1 -SkipSetup
+.\scripts\launch-brexcode.ps1
 ```
 
 ## Packaging Releases
 
 ```powershell
 # Build Windows Setup Installer (.exe) and Portable (.zip) into release/
-.\scripts\build-win-exe.ps1 -WithInstaller
-.\scripts\package-release-win.ps1 -Version "0.1.0-alpha.4"
+.\scripts\package-release-win.ps1 -Version "0.2.0"
 ```
 
-See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) and [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md) for platform build requirements and CI workflow details.
+See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) and [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md) for platform build requirements and CI release workflows.
 
 ## Documentation
 

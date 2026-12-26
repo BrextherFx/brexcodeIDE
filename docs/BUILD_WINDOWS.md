@@ -3,15 +3,16 @@
 ## Prerequisites
 
 - **Windows 10 / 11 (x64)**
-- **Node.js `22.22.0`** (matches `upstream/code-oss/.npmrc` and `.nvmrc`; use `fnm` or `nvm-windows`)
-- **pnpm `12.x`** (`npm install -g pnpm`)
+- **Node.js `24.x`** and **pnpm `12.x`** (`npm install -g pnpm`)
 - **Rust toolchain (`cargo`, `rustc`)** via [rustup](https://rustup.rs/)
-- **Python 3.11+** with `setuptools` (`python -m pip install setuptools`)
-- **Git for Windows**
-- **Visual Studio 2022 or Visual Studio Build Tools** with:
-  - Workload: **Desktop development with C++**
-  - Individual component: **MSVC Spectre-mitigated libs (Latest)** for release/installer packaging (for local developer builds without Spectre libs, `scripts/prepare-code-oss-win.mjs` falls back to `/p:SpectreMitigation=false`)
-- **Optional (Windows Setup Installer)**: [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`iscc.exe` on `PATH`)
+- **Visual Studio 2022 / Build Tools** with **Desktop development with C++** and Windows SDK
+- **Auto-hydrated by `scripts\setup-rscode.ps1`** under `%LOCALAPPDATA%\BrexCodeTools`:
+  - **Bun `1.4.5`** (runs `bootstrap-exthost.js` extension host & packaging tools)
+  - **Zig `0.17.1`** (compiles `libghostty-vt` native terminal core via `libghostty-vt-sys`)
+  - **jq `1.7.1`** (used by `fetch-builtin-extensions`)
+- **Git for Windows** (`C:\Program Files\Git\usr\bin` for `patch`, `bash`, `du`, `tar`)
+- **7-Zip** (`7z.exe` for portable ZIP packaging)
+- **Inno Setup 6** (`iscc.exe` for `BrexCode-<version>-win32-x64-Setup.exe`)
 
 Verify installed tools from the repository root:
 
@@ -19,66 +20,39 @@ Verify installed tools from the repository root:
 pnpm check:prereqs
 ```
 
-## 1. Build TypeScript Packages & Rust Crates
+## 1. Build TypeScript Packages & Rust Core Worker
 
 ```powershell
 pnpm install
 pnpm build
-pnpm build:rust
+cargo build --bin brexcode-core --release
 pnpm test
 pnpm test:rust
 ```
 
-## 2. Clone & Prepare Code OSS (`upstream/code-oss`)
+## 2. Hydrate & Brand Native Rust + GPUI Foundation (`upstream/rscode`)
 
-1. Hydrate the pinned `microsoft/vscode` (`1.112.0`) upstream checkout:
-   ```powershell
-   .\scripts\setup-code-oss.ps1
-   ```
-2. Install JS dependencies without running legacy `node-gyp` build scripts, then compile native addons via `node-gyp@13.2.0` + MSBuild and download Electron:
-   ```powershell
-   Push-Location upstream\code-oss
-   npm ci --ignore-scripts --maxsockets=4 --fetch-retries=8
-   Pop-Location
-   node scripts\prepare-code-oss-win.mjs
-   ```
-3. Compile Code OSS and apply BrexCode branding + extension sync:
-   ```powershell
-   pnpm codeoss:brand
-   Push-Location upstream\code-oss
-   npm run compile
-   Pop-Location
-   ```
-
-## 3. Launch BrexCode (Code OSS Dev Build)
+`.\scripts\setup-rscode.ps1` clones `rokartur/rscode` and VS Code `1.151.0` (`upstream/rscode/upstream`), installs VS Code dependencies, compiles built-in extensions + `@vscode/spdlog` (using `/p:SpectreMitigation=false` when Spectre libs are absent), builds `crates/brexcode-core`, runs `scripts/apply-branding.mjs` (**乙-B** icons, GPUI `letterpress.svg`, `BrexCode` product metadata, and `extensions/builtin/brexcode-ai`), pre-populates the Ghostty Zig package cache under `%LOCALAPPDATA%\zig`, fetches Open VSX built-ins, and bundles `out-exthost/bootstrap-exthost.js`:
 
 ```powershell
-.\scripts\launch-code-oss.ps1
+.\scripts\setup-rscode.ps1
 ```
 
-This ensures `apps/ai-engine` is running on `http://127.0.0.1:4389` and opens `upstream/code-oss/scripts/code.bat` with the built-in `brexcode-ai` extension activated.
+## 3. Compile Native Desktop Binary & Package Releases
 
-## 4. Packaging Portable / Installer Releases
-
-- **Automated Code OSS Windows build script**:
+- **Portable `BrexCode-win32-x64\brexcode.exe` (+ `.zip`)**:
   ```powershell
-  .\scripts\build-win-exe.ps1
-  # Optional with Inno Setup installed:
-  .\scripts\build-win-exe.ps1 -WithInstaller
+  .\scripts\build-win-exe.ps1 -SkipSetup
   ```
-- **Code OSS portable archive (`VSCode-win32-x64`)**:
+- **Windows Setup Installer (`Setup.exe`) + Portable ZIP in `release\`**:
   ```powershell
-  Push-Location upstream\code-oss
-  npm run gulp vscode-win32-x64-min
-  Pop-Location
+  .\scripts\package-release-win.ps1 -Version "0.2.0"
   ```
-- **Experimental standalone Electron prototype (`apps/desktop`)**:
-  ```powershell
-  pnpm package:win
-  ```
-  Produces `release/BrexCode-win32-x64/BrexCode.exe`.
 
-## Known Windows Constraints
+## 4. Launch Native BrexCode
 
-- Non-administrator Windows shells without Developer Mode enabled hit `EPERM` on directory symlinks (`fs.symlinkSync`); packaging avoids symlink-heavy bundlers.
-- Official release installer `.exe` generation requires MSVC Spectre-mitigated libraries and Inno Setup `iscc.exe`.
+```powershell
+.\scripts\launch-brexcode.ps1
+```
+
+This launches the native Rust + GPUI desktop app (`upstream\rscode\native\target\BrexCode-win32-x64\brexcode.exe`), which spawns the Bun `1.4.5` extension host (`bootstrap-exthost.js`) and starts the embedded `brexcode-ai` engine (`ai-engine.cjs` on `http://127.0.0.1:4389`) in the right-hand Secondary Side Bar (`Ctrl+L`).

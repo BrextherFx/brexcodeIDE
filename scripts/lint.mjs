@@ -52,10 +52,12 @@ for (const root of sourceRoots) {
   }
 }
 
-const brandingPath = path.join(repoRoot, 'resources', 'branding', 'product.json');
-const branding = JSON.parse(fs.readFileSync(brandingPath, 'utf8'));
-if (!/^BrexCode(\s+AI)?$/.test(branding.nameLong ?? '') || branding.nameShort !== 'BrexCode' || branding.extensionsGallery?.serviceUrl?.includes('visualstudio.com')) {
-  errors.push('resources/branding/product.json must use BrexCode branding and non-Microsoft gallery');
+for (const brandFile of ['product.json', 'rscode-product.json']) {
+  const brandingPath = path.join(repoRoot, 'resources', 'branding', brandFile);
+  const branding = JSON.parse(fs.readFileSync(brandingPath, 'utf8'));
+  if (!/^BrexCode(\s+AI)?$/.test(branding.nameLong ?? '') || branding.nameShort !== 'BrexCode' || branding.extensionsGallery?.serviceUrl?.includes('visualstudio.com')) {
+    errors.push(`resources/branding/${brandFile} must use BrexCode branding and non-Microsoft gallery`);
+  }
 }
 
 const cargoFmt = spawnSync('cargo', ['fmt', '--all', '--', '--check'], {

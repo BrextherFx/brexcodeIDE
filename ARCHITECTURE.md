@@ -2,20 +2,21 @@
 
 ## 1. Architectural Strategy
 
-BrexCode AI uses **Visual Studio Code OSS (`upstream/code-oss` `1.112.0`)** as the primary desktop IDE foundation (editor, workbench, file explorer, integrated terminal, debugging, Git, LSP, and extension host), paired with decoupled **TypeScript AI orchestration**, **SQLite persistence (`node:sqlite` + FTS5)**, and **Rust native core services (`crates/*` + `brexcode-core`)**:
+BrexCode AI runs on a **native Rust + GPUI desktop workbench (`upstream/rscode`)** over **VS Code `1.151.0` extensions & API semantics**, **Bun `1.4.5` extension host**, and **Zig `libghostty-vt` terminal emulation**, paired with BrexCode's decoupled **TypeScript AI orchestration (`apps/ai-engine`, `packages/*`)**, **SQLite FTS5 persistence**, **Tree-sitter WASM indexing**, and **Rust core worker (`crates/*`)**:
 
-1. **Primary IDE Foundation (`upstream/code-oss` + `apps/brexcode-extension`)**:
-   - Maintained separately from `apps/` and `packages/`, branded via `resources/branding/product.json overlay`, `resources/themes/brexcode-dark.json`, and `resources/icons/*` (`scripts/apply-branding.mjs`), with `extensionsGallery` pointed at OpenVSX and built-in GitHub Copilot UI surfaces suppressed via `configurationDefaults`.
-   - Hosts BrexCode's React + Tailwind CSS UI (`apps/ai-sidebar-ui`, compiled to a strict CSP-compliant IIFE webview bundle) inside the right-hand Secondary Side Bar (`brexcode.aiSidebar`, `Ctrl+L` / `Ctrl+I`) plus inline autocomplete (`InlineCompletionItemProvider`), `vscode.diff`, live workspace diagnostics forwarding, and Git Intelligence commands.
-2. **Legacy / Experimental Fallback (`apps/desktop`)**:
-   - Retained as a standalone Electron + Monaco prototype packaged to `release/BrexCode-win32-x64/BrexCode.exe`.
+1. **Native Desktop Workbench (`upstream/rscode` -> `brexcode.exe`)**:
+   - No Chromium/Electron shell for the IDE chrome: GPU-accelerated GPUI renders file explorer, tabs, syntax editor (`tree-sitter` + TextMate), command palette, Git view, status bar, and `libghostty-vt` integrated terminal directly on Windows (DirectX 12 + WebView2 child panes) and Linux (Vulkan + WebKitGTK).
+   - Maintained outside `apps/` and `packages/` via repeatable hydration (`scripts/setup-rscode.ps1` / `setup-rscode.sh`) and branded via `scripts/apply-branding.mjs` (**乙-B** `.ico`/`.png`/GPUI `letterpress.svg`, `BrexCode` PE/installer metadata, Open VSX extensions gallery, and built-in `extensions/builtin/brexcode-ai`).
+2. **BrexCode AI Sidebar & Sidecar Engine (`apps/brexcode-extension`, `apps/ai-sidebar-ui`, `apps/ai-engine`)**:
+   - `brexcode-ai` activates inside the Bun extension host, mounts the React 19 + Tailwind CSS v4 Unslop/Aceternity sidebar (`apps/ai-sidebar-ui`) inside GPUI's native right-hand Secondary Side Bar (`Ctrl+L`), and spawns the embedded `ai-engine.cjs` server (`127.0.0.1:4389`, Bearer-authenticated) using Bun's `node:sqlite` + FTS5 + `@vscode/tree-sitter-wasm` + `brexcode-core`.
 
 ## 2. Six-Layer System Design
 
 ```text
 +-------------------------------------------------------------------------+
-| Layer A -- Desktop Surface                                              |
-|  * Code OSS Workbench + apps/brexcode-extension + apps/ai-sidebar-ui    |
+| Layer A -- Native Desktop Workbench (Rust + GPUI + WebView2/WebKitGTK)  |
+|  * File explorer, editor, TextMate/Tree-sitter, libghostty-vt terminal  |
+|  * Built-in `brexcode-ai` extension in Secondary Side Bar (`Ctrl+L`)    |
 +-------------------------------+-----------------------------------------+
                                 | Webview postMessage -> Bearer HTTP/NDJSON
 +-------------------------------v-----------------------------------------+
@@ -60,6 +61,6 @@ BrexCode AI uses **Visual Studio Code OSS (`upstream/code-oss` `1.112.0`)** as t
 - `apps/ai-engine` -> `agent-core`, `code-retrieval`, `codebase-indexer`, `config`, `database`, `mcp-client`, `model-providers`, `shared-types`, `tool-registry`
 - `apps/extension-host` -> `mcp-client`, `shared-types`
 - `apps/ai-sidebar-ui` -> `shared-types`, `ui-components`
-- `apps/brexcode-extension` -> `shared-types` (+ bundled `ai-sidebar-ui`, icon, theme sync)
-- `apps/desktop` -> `ai-engine`, `config`, `shared-types`, `tool-registry`, `ui-components`
-- `crates/*` -> `security`, `filesystem`, `process-manager`, `git-engine`, `indexing`, `search`, `brexcode-core` (CLI worker binary)
+- `apps/brexcode-extension` -> `shared-types` (+ bundled `ai-sidebar-ui`, **乙-B** icon, `BrexCode Dark` theme, `ai-engine.cjs`, `brexcode-core.exe`)
+- `apps/desktop` -> legacy Electron/Monaco reference package (retained untouched for fallback testing)
+- `crates/*` -> `security`, `filesystem`, `process-manager`, `git-engine`, `indexing`, `search`, `brexcode-core`

@@ -2,23 +2,23 @@
 
 ## Prerequisites (Ubuntu / Debian)
 
-- **Node.js `22.22.0`** (matches `upstream/code-oss/.nvmrc`)
-- **pnpm `12.x`** (`npm install -g pnpm`)
-- **Rust toolchain (`cargo`, `rustc`)**
-- **Python 3.11+** (`python3`, `python3-setuptools`)
-- **System build packages** for Electron and Code OSS native addons (`node-pty`, `@vscode/spdlog`, `kerberos`, `native-keymap`):
+- **Node.js `24.x`** and **pnpm `12.x`**
+- **Bun `1.4.5`** and **Zig `0.17.1`**
+- **Rust toolchain (`cargo`, `rustc`, `clippy`)**
+- **System libraries** for GPUI (Vulkan/Wayland/X11/FreeType), WebKitGTK 4.1 webviews, `libsecret`, Kerberos, and packaging (`dpkg-dev`, `rpm`, `squashfs-tools`, `zsync`):
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y \
-  build-essential pkg-config git python3 python3-setuptools \
-  libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev \
-  libgtk-3-dev libnss3 libasound2t64 libxss1 libgbm1
+sudo apt-get install -y --no-install-recommends \
+  pkg-config clang git file curl \
+  libasound2-dev libfontconfig-dev libfreetype-dev \
+  libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-x11-dev \
+  libssl-dev libzstd-dev libdbus-1-dev libwebkit2gtk-4.1-dev \
+  libsecret-1-dev libkrb5-dev libxkbfile-dev \
+  squashfs-tools zsync patchelf dpkg-dev rpm zstd
 ```
 
-On Fedora/RHEL-compatible distributions install `gcc-c++`, `make`, `libX11-devel`, `libxkbfile-devel`, `libsecret-devel`, `krb5-devel`, and `rpm-build`.
-
-Verify prerequisites:
+Verify workspace prerequisites:
 
 ```bash
 pnpm check:prereqs
@@ -34,46 +34,29 @@ pnpm test
 pnpm test:rust
 ```
 
-## 2. Clone, Brand & Compile Code OSS (`upstream/code-oss`)
+## 2. Hydrate, Brand & Compile Native Rust + GPUI (`upstream/rscode`)
 
 ```bash
-bash scripts/setup-code-oss.sh
-cd upstream/code-oss
-npm ci --maxsockets=4 --fetch-retries=8
-npm run electron
-npm run compile
-cd ../..
-pnpm codeoss:brand
+bash scripts/setup-rscode.sh
+cd upstream/rscode/native
+CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=8 cargo build --release -p app --locked
 ```
 
-## 3. Launch in Development
+## 3. Linux Packaging Targets (`.deb`, `.rpm`, `.tar.gz`, AppImage)
 
-Start the AI engine in one terminal and launch Code OSS in another:
+From `upstream/rscode`:
 
 ```bash
-node scripts/dev-workbench.mjs &
-VSCODE_SKIP_PRELAUNCH=1 BREXCODE_ENGINE_URL=http://127.0.0.1:4389 ./upstream/code-oss/scripts/code.sh .
+# Portable tarball, .deb, and .rpm
+LINUX_FORMAT=linux bun port/tools/linux/package-linux
+
+# Also include AppImage
+bun port/tools/linux/package-linux
 ```
 
-## 4. Linux Packaging Targets (`.deb`, `.rpm`, AppImage)
-
-From `upstream/code-oss`:
-
-- **Portable tar/dir (`VSCode-linux-x64`)**:
-  ```bash
-  npm run gulp vscode-linux-x64-min
-  ```
-- **Debian package (`.deb`)**:
-  ```bash
-  npm run gulp vscode-linux-x64-build-deb
-  ```
-- **RPM package (`.rpm`)**:
-  ```bash
-  npm run gulp vscode-linux-x64-build-rpm
-  ```
-- **AppImage**: Built in CI (`.github/workflows/release.yml`) from `VSCode-linux-x64` using `appimagetool`.
+Packaged outputs are written under `upstream/rscode/native/target/` (`BrexCode-<version>-linux-<arch>.{tar.gz,deb,rpm,AppImage}`).
 
 ## Known Platform Notes
 
-- Linux packaging targets are validated and generated on `ubuntu-latest` CI runners (see `.github/workflows/release.yml`); a Windows development machine cannot natively execute Linux `.deb`/`.rpm`/AppImage targets without WSL2 or CI.
-- Secret storage uses `libsecret` (`secret-tool`) when running under a D-Bus keyring session, falling back to env/memory credential resolution in headless environments.
+- Linux packaging targets are validated and generated on `ubuntu-24.04` GitHub Actions runners (see `.github/workflows/release.yml`).
+- Secret storage uses `libsecret` (`secret-tool` / `oo7`) under D-Bus keyring sessions.

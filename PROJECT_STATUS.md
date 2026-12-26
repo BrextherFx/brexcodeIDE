@@ -1,6 +1,6 @@
 # BrexCode AI — Project Status & Audit
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 Status taxonomy (strict):
 - **Planned**: Designed or requested in specification; no implementation exists yet.
@@ -15,14 +15,14 @@ Status taxonomy (strict):
 
 | Component | Observed State | Notes |
 | --- | --- | --- |
-| **OS** | Windows (`x64`) | Non-admin user (`IsAdmin: False`); symlink-heavy bundlers hit `EPERM` |
-| **Node.js** | `v24.19.0` (global), `v22.22.0` (`fnm` for Code OSS) | Native `node:sqlite` + FTS5 verified |
-| **pnpm** | `12.29.0` | Workspace (`18` packages) + lockfile configured |
-| **Rust** | `rustc 1.100.0` / `cargo 1.100.0` (`x86_64-pc-windows-msvc`) | All 7 crates (`crates/*`) pass `clippy` + `cargo test`; `brexcode-core.exe` release binary built |
-| **Visual Studio** | `18\BuildTools`, MSVC `14.51.36231`, WinSDK `10.0.26100.0` | Missing `lib\spectre`; local Code OSS native addons compiled with `/p:SpectreMitigation=false` |
-| **Inno Setup (`iscc.exe`)** | Not installed on `PATH` | Setup installer `.exe` skipped locally; portable Code OSS `.exe` (`VSCode-win32-x64`) succeeded |
-| **Linux Packaging** | Not native on Windows host | Configured in `.github/workflows/release.yml` (`ubuntu-24.04`: portable, `.deb`, `.rpm`) and `docs/BUILD_LINUX.md` |
-| **GitHub Remote** | `https://github.com/BrextherFx/brexcodeIDE.git` | `main` branch |
+| **OS** | Windows (`x64`) | Native DirectX 12 + WebView2 runtime host (`brexcode.exe`) |
+| **Node.js & pnpm** | `v24.19.0`, `pnpm 12.29.0` | Monorepo (`18` workspace packages) |
+| **Bun & Zig** | `Bun 1.4.5`, `Zig 0.17.1` | Extension host runtime (`bootstrap-exthost.js`) and `libghostty-vt` terminal build |
+| **Rust** | `rustc 1.100.0` / `cargo 1.100.0` (`x86_64-pc-windows-msvc`) | Builds both `crates/*` (`brexcode-core.exe`) and `upstream/rscode/native` GPUI workbench |
+| **Visual Studio** | `18\BuildTools` (`18.9.0`), WinSDK `10.0.26100.0` | Built native GPUI binary + `@vscode/spdlog` (`spdlog.node` via `/p:SpectreMitigation=false`) |
+| **Inno Setup & 7-Zip** | `Inno Setup 6` (`ISCC.exe`), `7z.exe` | Builds `BrexCode-0.2.0-win32-x64-Setup.exe` (`117.15 MB`) and `BrexCode-0.2.0-win32-x64-portable.zip` (`168.72 MB`) |
+| **Linux Packaging** | Configured for GitHub Actions (`ubuntu-24.04`) | Defined in `.github/workflows/release.yml` and `docs/BUILD_LINUX.md` (not run natively on Windows host) |
+| **GitHub Remote** | `https://github.com/BrextherFx/brexcodeIDE.git` | `main` branch (`v0.2.0`) |
 
 ---
 
@@ -30,15 +30,14 @@ Status taxonomy (strict):
 
 | Area | Path(s) | Current Status | Verified Behavior & Known Limitations |
 | --- | --- | --- | --- |
-| **Monorepo, Linting & CI/CD** | `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `Cargo.toml`, `scripts/lint.mjs`, `.github/workflows/{ci,release}.yml` | **Verified** (local) / **Configured** (GitHub Actions) | `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm test`, `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` pass cleanly locally; remote GitHub Actions runners execute CI/release builds |
-| **Code OSS Portable IDE** | `upstream/code-oss` (`1.112.0`), `upstream/VSCode-win32-x64/BrexCode.exe`, `scripts/apply-branding.mjs`, `scripts/prepare-code-oss-win.mjs`, `scripts/package-release-win.ps1` | **Verified** (Windows Setup `.exe` + Portable `.zip`) | Standalone `upstream/VSCode-win32-x64/BrexCode.exe` and Inno Setup 6 `BrexCode-*-win32-x64-Setup.exe` + `BrexCode-*-win32-x64-portable.zip` built cleanly with custom `乙-B` icon/tiles/wizard BMPs, `BrexCode` EXE/installer publisher metadata, titlebar app icon, empty-editor watermark, Copilot chat removed, and `BrexCode` naming everywhere. Linux `.deb`/`.rpm`/tarball packaging targets Ubuntu runner in `.github/workflows/release.yml` |
-| **Built-in Extension & Webview UI** | `apps/brexcode-extension`, `apps/ai-sidebar-ui`, `packages/ui-components` | **Verified** | React 19 / Tailwind CSS v4 IIFE webview with Graphite Unslop design tokens (`#111113`/`#161618`/`#19191c`/`#222226`), Lucide icons, Aceternity `HoverBorderGradientButton`, `StatefulButton`, and `PlaceholdersAndVanishPrompt`, Ask/Edit/Agent modes, Markdown/code-copy blocks, `@file` multi-file attachments, Conversation Drawer, Model & Credential Manager, first-run `globalState` auto-focus, `InlineCompletionItemProvider`, `vscode.diff`, rollback, workspace diagnostics, and Git Intelligence commands |
-| **AI Engine Server** | `apps/ai-engine` | **Tested** (loopback HTTP + Vitest) | Loopback server (`127.0.0.1:4389`) with constant-time Bearer auth (`BREXCODE_ENGINE_TOKEN`), `/health`, `/models/*`, `/credentials/*`, `/workspaces/{index,files,usage}`, `/conversations/*`, `/agent/run`, `/patches/{apply,rollback}`, `/autocomplete`, `/git/intelligence`, `/mcp/*` |
-| **Model Providers & Credentials** | `packages/model-providers`, `packages/config` | **Tested** (Windows DPAPI live + loopback HTTP mock LLM servers) | Retries (`429`/`5xx`), timeouts, capabilities metadata, per-role routing (`chat`, `coding`, `agent`, `autocomplete`, `embeddings`, `code_review`), fallback routing, local-only enforcement, and OS credential encryption (real Windows DPAPI tested; Linux `libsecret` / `secret-tool` wrapper tested via adapter) |
-| **SQLite Database** | `packages/database` | **Tested** | Migrations `0001`–`0003` (`workspaces`, `conversations`, `messages`, `agent_runs`, `tool_calls`, `model_configs`, `file_index`, `code_chunks`, `code_chunks_fts`, `embeddings`, `patch_snapshots`, `agent_sessions`, `embedding_metadata`, `user_settings`), transactions, token usage tracking, `VACUUM INTO` backups |
-| **Codebase Intelligence & Tree-sitter** | `packages/codebase-indexer`, `packages/code-retrieval` | **Tested** | Real `@vscode/tree-sitter-wasm` AST parsing (`TS/TSX/JS/Rust/Python/Go/CSS`), incremental SHA-256 index, cancellation (`AbortSignal`), embedding model version tracking & invalidation, hybrid FTS5 + symbol + dependency-import + vector retrieval |
-| **Autonomous Agent & Tools** | `packages/agent-core`, `packages/tool-registry` | **Tested** | `10` built-in tools (`read_file`, `write_file`, `apply_patch`, `list_files`, `search_code`, `find_symbol`, `git_diff`, `get_diagnostics`, `run_tests`, `run_command`), `.brexcoderules`, token-budgeted context builder, multi-role stages, loop/failure detection, pre-edit SQLite snapshots, mandatory post-edit verification status, and bounded `runParallel` subagents |
-| **Rust Core Engine** | `crates/{security,filesystem,indexing,search,process-manager,git-engine,brexcode-core}` | **Verified** | Release CLI binary `target/release/brexcode-core.exe` built with `0` clippy warnings and integrated into `ToolRegistry` (`RustCoreClient`) and `CodebaseIndexer` |
-| **MCP Client** | `packages/mcp-client`, `apps/extension-host` | **Tested** (live child-process stdio + mock HTTP) | JSON-RPC 2.0 stdio and HTTP transports, `tools/list` schema registration, default `ask` permission enforcement, execution logging, timeout & disconnect cleanup |
-| **Integration, Evals & Playwright E2E** | `tests/integration`, `tests/agent-evals`, `tests/e2e` | **Tested** & **Verified** | Real TCP loopback provider tests, traversal/injection/credential security tests, runnable scripted multi-file benchmark tasks, and Playwright headless Chrome E2E workflow against live `apps/ai-sidebar-ui` + `apps/ai-engine` |
-| **Desktop Fallback** | `apps/desktop` | **Legacy / Experimental** | Standalone Electron + Monaco prototype packaged to `release/BrexCode-win32-x64/BrexCode.exe`; retained only as lightweight fallback |
+| **Monorepo, Linting & CI/CD** | `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `Cargo.toml`, `scripts/lint.mjs`, `.github/workflows/{ci,release}.yml` | **Verified** (local) / **Configured** (GitHub Actions) | `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm turbo run test --force` (`30/30`), `cargo clippy --workspace -- -D warnings`, and `cargo test --workspace` (`8/8` tests across 7 crates) pass cleanly |
+| **Native Rust + GPUI Desktop IDE** | `upstream/rscode`, `upstream/rscode/native/target/BrexCode-win32-x64/brexcode.exe`, `scripts/{setup-rscode.*,apply-branding.mjs,build-win-exe.ps1,package-release-win.ps1}` | **Verified** (Windows Setup `.exe` + Portable `.zip`) | Compiled native Rust + GPUI binary (`1.151.0.1`) with custom **乙-B** `.ico`/`.png`/GPUI `letterpress.svg`, `BrexCode` PE `VersionInfo`, Inno Setup installer, Bun `1.4.5` extension host with `@vscode/spdlog`, Edge WebView2 `BrexCode` sidebar, live `crates/security/src/lib.rs` syntax editor, and `http://127.0.0.1:4389/health` OK. Upstream Rust unit suites: `config` `165/165`, `diff` `18/18`, `files` `113/113`, `search` `66/66`, `storage` `56/56`, `textmate` `23/23`, `app` branding/updater subset `21/21` (`update::tests`, `app_icon::tests`, `dialogs::tests::about_details`), `exthost` `186/187` (`targz::tests::keeps_a_link_inside_the_package` failed with `os error 1314` due to Windows non-admin symlink privilege) |
+| **Built-in Extension & Webview UI** | `apps/brexcode-extension`, `apps/ai-sidebar-ui`, `packages/ui-components` | **Verified** | React 19 / Tailwind CSS v4 IIFE webview with Graphite Unslop tokens and Aceternity UI controls (`HoverBorderGradientButton`, `StatefulButton`, `PlaceholdersAndVanishPrompt`) running live inside native GPUI WebView2 (`BrexCodeWebviewHost`), receiving active editor updates |
+| **AI Engine Server** | `apps/ai-engine` | **Verified** | Runs natively under Bun `1.4.5` (`node:sqlite` + FTS5) as spawned `ai-engine.cjs` sidecar on `127.0.0.1:4389` with Bearer auth (`401` enforced on protected routes) |
+| **Model Providers & Credentials** | `packages/model-providers`, `packages/config` | **Tested** (Windows DPAPI live + loopback HTTP mock LLM servers) | Retries (`429`/`5xx`), timeouts, capabilities metadata, per-role routing, fallback routing, local-only enforcement, and OS credential encryption |
+| **SQLite Database** | `packages/database` | **Tested** | Migrations `0001`–`0003`, transactions, token usage tracking, `VACUUM INTO` backups |
+| **Codebase Intelligence & Tree-sitter** | `packages/codebase-indexer`, `packages/code-retrieval` | **Tested** | `@vscode/tree-sitter-wasm` AST parsing, incremental SHA-256 index, cancellation, hybrid FTS5 + symbol + import-graph + vector retrieval |
+| **Autonomous Agent & Tools** | `packages/agent-core`, `packages/tool-registry` | **Tested** | `10` built-in tools, `.brexcoderules`, token-budgeted context builder, loop/failure guards, pre-edit SQLite `patch_snapshots`, and bounded `runParallel` subagents |
+| **Rust Core Engine** | `crates/{security,filesystem,indexing,search,process-manager,git-engine,brexcode-core}` | **Verified** | Release CLI binary `target/release/brexcode-core.exe` built and bundled inside `extensions/builtin/brexcode-ai/media/bin/` |
+| **MCP Client** | `packages/mcp-client`, `apps/extension-host` | **Tested** | JSON-RPC 2.0 stdio and HTTP transports, `tools/list` schema registration, default `ask` permission enforcement |
+| **Integration, Evals & Playwright E2E** | `tests/integration`, `tests/agent-evals`, `tests/e2e` | **Verified** | Loopback TCP provider tests, security boundary tests, multi-file eval benchmarks, and Playwright headless Chromium E2E test (`tests/e2e`) passing |

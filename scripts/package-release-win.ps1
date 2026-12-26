@@ -1,61 +1,62 @@
 param(
-  [string]$Version = "0.1.0-alpha.4",
+  [string]$Version = "0.2.0",
+  [switch]$SkipBuild,
   [switch]$SkipInstaller
 )
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
+$RscodeDir = Join-Path $RepoRoot "upstream\rscode"
+$ToolsDir = Join-Path $env:LOCALAPPDATA "BrexCodeTools"
+$env:PATH = "$ToolsDir\bun-windows-x64;$ToolsDir\zig-x86_64-windows-0.17.1;$ToolsDir\jq;C:\Program Files\Git\usr\bin;C:\Program Files\Git\mingw64\bin;C:\Program Files\7-Zip;$env:LOCALAPPDATA\Programs\Inno Setup 6;$env:PATH"
+
 Push-Location $RepoRoot
-
 try {
-  cargo build --bin brexcode-core --release
-  if ($LASTEXITCODE -ne 0) { throw "cargo build brexcode-core failed" }
+  if (-not $SkipBuild) {
+    & (Join-Path $PSScriptRoot "build-win-exe.ps1") -SkipSetup
+  }
 
-  pnpm build
-  if ($LASTEXITCODE -ne 0) { throw "pnpm build failed" }
+  $targetDir = Join-Path $RscodeDir "native\target"
+  $rawExe = Join-Path $targetDir "release\rscode.exe"
+  if (-not (Test-Path $rawExe)) {
+    throw "Native release binary missing at $rawExe. Run .\scripts\build-win-exe.ps1 first."
+  }
 
-  pnpm codeoss:brand
-  if ($LASTEXITCODE -ne 0) { throw "pnpm codeoss:brand failed" }
+  Push-Location $RscodeDir
+  try {
+    $env:OUT = Join-Path $targetDir "BrexCode-win32-x64"
+    bun port/tools/windows/package-windows
+    if ($LASTEXITCODE -ne 0) { throw "package-windows failed" }
+    Remove-Item Env:OUT -ErrorAction SilentlyContinue
+    if (-not $SkipInstaller) {
+      bun port/tools/windows/user-setup
+      if ($LASTEXITCODE -ne 0) { throw "user-setup failed" }
+    }
+  } finally {
+    Pop-Location
+  }
 
-  $packagedExe = Join-Path $RepoRoot "upstream\VSCode-win32-x64\BrexCode.exe"
+  $packagedExe = Join-Path $targetDir "BrexCode-win32-x64\brexcode.exe"
   if (-not (Test-Path $packagedExe)) {
-    throw "Packaged build missing at $packagedExe. Run .\scripts\build-win-exe.ps1 or compile upstream\code-oss first."
+    throw "Packaged binary missing at $packagedExe."
   }
 
   $releaseDir = Join-Path $RepoRoot "release"
   New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 
-  $zipPath = Join-Path $releaseDir "BrexCode-$Version-win32-x64-portable.zip"
-  if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
-  Compress-Archive -Path "upstream\VSCode-win32-x64\*" -DestinationPath $zipPath -Force
-  Write-Host "[BrexCode] Portable release archive ready: $zipPath"
+  $builtZip = Get-ChildItem $targetDir -Filter "BrexCode-*-win32-x64.zip" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $builtZip) { throw "Packaged portable archive not found under $targetDir" }
+  $zipDest = Join-Path $releaseDir "BrexCode-$Version-win32-x64-portable.zip"
+  Copy-Item -Path $builtZip.FullName -Destination $zipDest -Force
+  Write-Host "[BrexCode] Portable release archive ready: $zipDest"
 
   if (-not $SkipInstaller) {
-    $codeOssDir = Join-Path $RepoRoot "upstream\code-oss"
-    $nvmrcPath = Join-Path $codeOssDir ".nvmrc"
-    $nodeVer = if (Test-Path $nvmrcPath) { (Get-Content $nvmrcPath -Raw).Trim() } else { "22.22.0" }
-    if (Get-Command fnm -ErrorAction SilentlyContinue) {
-      fnm env --shell powershell | Out-String | Invoke-Expression
-      fnm use $nodeVer
-    }
-    $env:NODE_OPTIONS = "--max-old-space-size=8192"
-    Push-Location $codeOssDir
-    try {
-      npm run gulp vscode-win32-x64-inno-updater
-      if ($LASTEXITCODE -ne 0) { throw "gulp vscode-win32-x64-inno-updater failed" }
-
-      npm run gulp vscode-win32-x64-user-setup
-      if ($LASTEXITCODE -ne 0) { throw "gulp vscode-win32-x64-user-setup failed" }
-    } finally {
-      Pop-Location
-    }
-
-    $setupExe = Join-Path $codeOssDir ".build\win32-x64\user-setup\BrexCodeSetup.exe"
-    if (-not (Test-Path $setupExe)) {
-      throw "Inno Setup output not found at $setupExe"
+    $builtSetup = Get-ChildItem $targetDir -Filter "BrexCodeUserSetup-x64-*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $builtSetup) {
+      throw "Inno Setup output not found under $targetDir"
     }
     $setupDest = Join-Path $releaseDir "BrexCode-$Version-win32-x64-Setup.exe"
-    Copy-Item -Path $setupExe -Destination $setupDest -Force
+    Copy-Item -Path $builtSetup.FullName -Destination $setupDest -Force
     Write-Host "[BrexCode] Windows Setup installer ready: $setupDest"
   }
 } finally {

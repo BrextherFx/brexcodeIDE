@@ -1,62 +1,67 @@
 param(
-  [string]$Tag = "1.112.0",
-  [switch]$WithInstaller
+  [switch]$WithInstaller,
+  [switch]$SkipSetup
 )
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
-$CodeOssDir = Join-Path $RepoRoot "upstream\code-oss"
+$RscodeDir = Join-Path $RepoRoot "upstream\rscode"
+$ToolsDir = Join-Path $env:LOCALAPPDATA "BrexCodeTools"
+$VsDevCmd = "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\Tools\VsDevCmd.bat"
 
-# 1. Hydrate & brand Code OSS
-& (Join-Path $PSScriptRoot "setup-code-oss.ps1") -Tag $Tag
+$env:PATH = "$ToolsDir\bun-windows-x64;$ToolsDir\zig-x86_64-windows-0.17.1;$ToolsDir\jq;C:\Program Files\Git\usr\bin;C:\Program Files\Git\mingw64\bin;C:\Program Files\7-Zip;$env:LOCALAPPDATA\Programs\Inno Setup 6;$env:PATH"
 
-# 2. Switch to pinned Code OSS Node version via fnm if available
-$nvmrcPath = Join-Path $CodeOssDir ".nvmrc"
-$nodeVer = if (Test-Path $nvmrcPath) { (Get-Content $nvmrcPath -Raw).Trim() } else { "22.22.0" }
-if (Get-Command fnm -ErrorAction SilentlyContinue) {
-  Write-Host "[BrexCode] Ensuring Node $nodeVer via fnm..."
-  fnm install $nodeVer
-  fnm env --shell powershell | Out-String | Invoke-Expression
-  fnm use $nodeVer
+if (-not $SkipSetup) {
+  & (Join-Path $PSScriptRoot "setup-rscode.ps1")
+} else {
+  Push-Location $RepoRoot
+  try {
+    cargo build --bin brexcode-core --release
+    if ($LASTEXITCODE -ne 0) { throw "cargo build brexcode-core failed" }
+    pnpm build
+    if ($LASTEXITCODE -ne 0) { throw "pnpm build failed" }
+    node (Join-Path $RepoRoot "scripts\apply-branding.mjs")
+    if ($LASTEXITCODE -ne 0) { throw "apply-branding failed" }
+  } finally {
+    Pop-Location
+  }
+  Push-Location $RscodeDir
+  try {
+    bun port/tools/build/build-exthost
+    if ($LASTEXITCODE -ne 0) { throw "build-exthost failed" }
+  } finally {
+    Pop-Location
+  }
 }
 
-$vsDevCmd = "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\Tools\VsDevCmd.bat"
-$prepScript = Join-Path $RepoRoot "scripts\prepare-code-oss-win.mjs"
-
-Push-Location $CodeOssDir
+Push-Location (Join-Path $RscodeDir "native")
 try {
-  $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1"
-  $env:vs2022_install = "C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools"
-
-  npm ci --ignore-scripts --maxsockets=4 --fetch-retries=8 --fetch-retry-mintimeout=20000
-  if ($LASTEXITCODE -ne 0) { throw "npm ci --ignore-scripts failed in upstream/code-oss" }
-
-  if (Test-Path $vsDevCmd) {
-    cmd /c "call `"$vsDevCmd`" -arch=amd64 -host_arch=amd64 && node `"$prepScript`""
-    if ($LASTEXITCODE -ne 0) { throw "prepare-code-oss-win.mjs failed" }
+  if (-not $env:CARGO_PROFILE_RELEASE_LTO) { $env:CARGO_PROFILE_RELEASE_LTO = "thin" }
+  if (-not $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS) { $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "8" }
+  Write-Host "[BrexCode] Compiling native Rust + GPUI release binary..."
+  if (Test-Path $VsDevCmd) {
+    cmd /c "call `"$VsDevCmd`" -arch=amd64 -host_arch=amd64 && cargo build --release -p app --locked"
   } else {
-    node $prepScript
-    if ($LASTEXITCODE -ne 0) { throw "prepare-code-oss-win.mjs failed" }
+    cargo build --release -p app --locked
   }
+  if ($LASTEXITCODE -ne 0) { throw "cargo build --release -p app failed" }
+} finally {
+  Pop-Location
+}
 
-  npm run electron
-  if ($LASTEXITCODE -ne 0) { throw "npm run electron failed" }
-
-  npm run compile
-  if ($LASTEXITCODE -ne 0) { throw "npm run compile failed" }
-
-  npm run gulp vscode-win32-x64-min
-  if ($LASTEXITCODE -ne 0) { throw "gulp vscode-win32-x64-min failed" }
+Push-Location $RscodeDir
+try {
+  Write-Host "[BrexCode] Packaging native portable Windows distribution..."
+  bun port/tools/windows/package-windows
+  if ($LASTEXITCODE -ne 0) { throw "package-windows failed" }
 
   if ($WithInstaller) {
-    npm run gulp vscode-win32-x64-inno-updater
-    if ($LASTEXITCODE -ne 0) { throw "gulp vscode-win32-x64-inno-updater failed" }
-
-    npm run gulp vscode-win32-x64-user-setup
-    if ($LASTEXITCODE -ne 0) { throw "gulp vscode-win32-x64-user-setup failed" }
+    Write-Host "[BrexCode] Building Windows Setup installer via Inno Setup..."
+    bun port/tools/windows/user-setup
+    if ($LASTEXITCODE -ne 0) { throw "user-setup failed" }
   }
 } finally {
   Pop-Location
 }
 
-Write-Host "[BrexCode] Portable Windows build ready under upstream\VSCode-win32-x64\BrexCode.exe"
+Write-Host "[BrexCode] Native Rust + GPUI Windows build ready under upstream\rscode\native\target\BrexCode-win32-x64\brexcode.exe"

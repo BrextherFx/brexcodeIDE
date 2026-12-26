@@ -1,0 +1,33 @@
+{
+  "nameShort": "BrexCode",
+  "nameLong": "BrexCode",
+  "applicationName": "brexcode",
+  "dataFolderName": ".brexcode",
+  "darwinBundleIdentifier": "ai.brexcode.desktop",
+  "linuxDesktopName": "ai.brexcode.brexcode",
+  "linuxIconName": "brexcode",
+  "urlProtocol": "brexcode",
+  "updateUrl": "https://github.com/BrextherFx/brexcodeIDE/releases",
+  "downloadUrl": "https://github.com/BrextherFx/brexcodeIDE/releases/latest",
+  "releaseNotesUrl": "https://github.com/BrextherFx/brexcodeIDE/releases",
+  "reportIssueUrl": "https://github.com/BrextherFx/brexcodeIDE/issues",
+  "requestFeatureUrl": "https://github.com/BrextherFx/brexcodeIDE/issues",
+  "documentationUrl": "https://github.com/BrextherFx/brexcodeIDE#readme",
+  "licenseName": "MIT",
+  "licenseUrl": "https://github.com/BrextherFx/brexcodeIDE/blob/main/LICENSE.txt",
+  "win32MutexName": "brexcode",
+  "win32DirName": "BrexCode",
+  "win32NameVersion": "BrexCode",
+  "win32RegValueName": "BrexCode",
+  "win32AppUserModelId": "BrexCode.Desktop",
+  "win32ShellNameShort": "B&rexCode",
+  "release": 1,
+  "extensionDistribution": {
+    "brexcode": {
+      "brexcode.theme": {
+        "mode": "builtin",
+        "folder": "rscode-theme"
+      }
+    }
+  }
+}

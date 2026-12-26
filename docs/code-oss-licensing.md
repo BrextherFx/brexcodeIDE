@@ -1,27 +1,22 @@
-# Code OSS Licensing, Trademarks, and Marketplace Compliance
+# Upstream Licensing, Trademarks, and Marketplace Compliance
 
 Before distributing any build of BrexCode AI, verify every item below:
 
-## 1. Source License vs. Microsoft Binary Product
+## 1. Upstream Licenses & Binary Product Separation
 
-- **Code OSS** (`github.com/microsoft/vscode`) is licensed under the **MIT License**.
-- **Visual Studio Code** (the official Microsoft binary distribution) includes proprietary Microsoft branding, telemetry endpoints, and non-MIT Microsoft extensions (such as the C/C++, Pylance, and Remote SSH extensions, as well as access to Microsoft's Marketplace API).
-- Forking Code OSS does **not** grant permission to use Visual Studio Code trademarks, icons, product name, or Microsoft's proprietary Marketplace endpoints.
+- **rokartur/rscode & gpui-fast** (`github.com/rokartur/rscode`, `github.com/longbridge/gpui-fast`): Licensed under the **Apache-2.0 License** (and underlying MIT/Apache Rust crate notices in `upstream/rscode/LICENSE.txt` and `NOTICE` files).
+- **VS Code Extension Host & Built-in Extensions (`1.151.0`)** (`github.com/microsoft/vscode`): Licensed under the **MIT License**.
+- **Visual Studio Code** (Microsoft binary product) includes proprietary Microsoft trademarks, telemetry endpoints, and non-MIT Microsoft extensions (Pylance, C/C++, Remote SSH, Copilot, Microsoft Marketplace). None of those proprietary Microsoft services or binaries are bundled in BrexCode.
 
 ## 2. Required Modifications Before Distribution
 
-1. **Product Identity (`product.json`)**:
-   - Replace `nameShort`, `nameLong`, `applicationName`, `dataFolderName`, `win32DirName`, `win32AppUserModelId`, `linuxIconName`, and `urlProtocol` with BrexCode values (configured in `resources/branding/product.json`).
+1. **Product Identity (`port/product.json`, PE VersionInfo, Inno Setup)**:
+   - Replace `nameShort`, `nameLong`, `applicationName`, `dataFolderName`, `urlProtocol`, `updateUrl`, and publisher URLs with BrexCode values (`resources/branding/rscode-product.json` -> `scripts/apply-branding.mjs`).
 2. **Icons & Visual Assets**:
-   - Replace all VS Code logos, Windows `.ico`, Linux `.png`/`.svg`, and installer artwork with BrexCode-owned assets (`resources/icons/`).
-3. **Extension Marketplace (`extensionsGallery`)**:
-   - Configure `extensionsGallery` to point to **OpenVSX** (`https://open-vsx.org/vscode/gallery`) or a self-hosted registry rather than `marketplace.visualstudio.com`, unless explicit licensing terms allow otherwise.
+   - Replace all VS Code and RSCode logos, Windows `.ico`, `.png`, `letterpress.svg`, `code-icon.svg`, and installer artwork with BrexCode **乙-B** assets (`resources/icons/`).
+3. **Extension Gallery (`extensionStores`)**:
+   - Configure **Open VSX** (`https://open-vsx.org/vscode/gallery`) rather than `marketplace.visualstudio.com`.
 4. **Telemetry & Proprietary Services**:
-   - Keep crash/telemetry endpoints unset or explicitly opt-in to BrexCode-owned infrastructure; do not ship Microsoft's instrumentation keys.
+   - Serve telemetry clients as inert stubs (`extHostInertModules.ts`) and keep crash/telemetry endpoints disabled (`env.isTelemetryEnabled = false`).
 5. **Attribution**:
-   - Retain upstream MIT copyright notices and license files (`LICENSE.txt`, `ThirdPartyNotices.txt`) in distributed packages.
-
-## 3. Windows & Linux Build Prerequisites
-
-- **Windows**: Git, Node.js (pinned to Code OSS's `.nvmrc` for the Code OSS build itself), Python 3, Visual Studio Build Tools with *Desktop development with C++* and Windows 10/11 SDK.
-- **Linux (Ubuntu/Debian)**: `build-essential`, `g++`, `pkg-config`, `libx11-dev`, `libxkbfile-dev`, `libsecret-1-dev`, `libkrb5-dev`, `python3`, and Node.js matching Code OSS's `.nvmrc`.
+   - Retain upstream MIT and Apache-2.0 copyright notices and `ThirdPartyNotices.txt` inside distributed packages.

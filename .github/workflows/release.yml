@@ -13,85 +13,78 @@ jobs:
   build-windows:
     runs-on: windows-latest
     steps:
+      - run: git config --global core.autocrlf false && git config --global core.eol lf && git config --global core.longpaths true
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.22.0'
       - uses: pnpm/action-setup@v4
         with:
           version: '12.29.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
       - run: pnpm install --frozen-lockfile || pnpm install
-      - run: cargo build --bin brexcode-core --release
-      - run: pnpm build
-      - name: Hydrate, compile & package BrexCode (Windows x64)
+      - name: Hydrate, build & package native BrexCode (Windows x64)
         shell: pwsh
         run: |
-          .\scripts\setup-code-oss.ps1
-          Push-Location upstream\code-oss
-          npm ci --maxsockets=4 --fetch-retries=8
-          Get-ChildItem "node_modules\node-pty\prebuilds" -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne "win32-x64" } | Remove-Item -Recurse -Force
-          Pop-Location
-          pnpm codeoss:brand
-          Push-Location upstream\code-oss
-          $env:NODE_OPTIONS = "--max-old-space-size=8192"
-          npm run gulp vscode-win32-x64-min
-          npm run gulp vscode-win32-x64-inno-updater
-          npm run gulp vscode-win32-x64-user-setup
-          Pop-Location
-          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
           $ver = "${{ github.ref_name }}".TrimStart('v')
-          if (-not $ver) { $ver = "dev" }
-          Compress-Archive -Path "upstream\VSCode-win32-x64\*" -DestinationPath "dist-release\BrexCode-$ver-win32-x64-portable.zip" -Force
-          Copy-Item "upstream\code-oss\.build\win32-x64\user-setup\BrexCodeSetup.exe" "dist-release\BrexCode-$ver-win32-x64-Setup.exe" -Force
+          if (-not $ver) { $ver = "0.2.0" }
+          .\scripts\setup-rscode.ps1
+          .\scripts\package-release-win.ps1 -Version $ver
       - uses: actions/upload-artifact@v4
         with:
           name: brexcode-win32-x64
-          path: dist-release/*
+          path: release/*
 
   build-linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.22.0'
       - uses: pnpm/action-setup@v4
         with:
           version: '12.29.0'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install Linux native build dependencies
+      - name: Install Linux native GPUI & packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config python3 python3-setuptools \
-            libx11-dev libxkbfile-dev libsecret-1-dev libkrb5-dev libgtk-3-dev \
-            libnss3 libxss1 libgbm1 rpm fakeroot
+          sudo apt-get install -y --no-install-recommends pkg-config clang \
+            libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-x11-dev \
+            libssl-dev libzstd-dev libdbus-1-dev libwebkit2gtk-4.1-dev libsecret-1-dev libkrb5-dev libxkbfile-dev \
+            file squashfs-tools zsync patchelf glib-networking libglib2.0-bin gsettings-desktop-schemas dpkg-dev rpm zstd
+          curl -fsSL -o /tmp/zig.tar.xz https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  /tmp/zig.tar.xz" | sha256sum -c -
+          tar xJf /tmp/zig.tar.xz -C /tmp
+          echo "/tmp/zig-x86_64-linux-0.17.1" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile || pnpm install
-      - run: cargo build --bin brexcode-core --release
-      - run: pnpm build
-      - name: Hydrate, compile & package BrexCode (Linux x64)
+      - name: Hydrate, compile & package native BrexCode (Linux x64)
+        env:
+          CARGO_PROFILE_RELEASE_LTO: thin
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "8"
+          CARGO_PROFILE_RELEASE_DEBUG: "false"
         run: |
-          bash scripts/setup-code-oss.sh
-          cd upstream/code-oss
-          npm ci --maxsockets=4 --fetch-retries=8
+          bash scripts/setup-rscode.sh
+          cd upstream/rscode/native
+          cargo build --release -p app --locked
+          cd ..
+          LINUX_FORMAT=linux bun port/tools/linux/package-linux
           cd ../..
-          pnpm codeoss:brand
-          cd upstream/code-oss
-          export NODE_OPTIONS="--max-old-space-size=8192"
-          npm run gulp vscode-linux-x64-min
-          npm run gulp vscode-linux-x64-build-deb
-          npm run gulp vscode-linux-x64-build-rpm
-          cd ../..
-          mkdir -p dist-release
+          mkdir -p release
           VER="${GITHUB_REF_NAME#v}"
-          [ -z "$VER" ] && VER="dev"
-          tar -czf "dist-release/BrexCode-$VER-linux-x64-portable.tar.gz" -C upstream VSCode-linux-x64
-          cp upstream/code-oss/.build/linux/deb/amd64/deb/*.deb dist-release/ || true
-          cp upstream/code-oss/.build/linux/rpm/x86_64/*.rpm dist-release/ || true
+          [ -z "$VER" ] && VER="0.2.0"
+          cp upstream/rscode/native/target/BrexCode-*-linux-x64.tar.gz "release/BrexCode-$VER-linux-x64-portable.tar.gz" || true
+          cp upstream/rscode/native/target/BrexCode-*-linux-x64.deb "release/" || true
+          cp upstream/rscode/native/target/BrexCode-*-linux-x64.rpm "release/" || true
       - uses: actions/upload-artifact@v4
         with:
           name: brexcode-linux-x64
-          path: dist-release/*
+          path: release/*
 
   publish-github-release:
     needs: [build-windows, build-linux]
