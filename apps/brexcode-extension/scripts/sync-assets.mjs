@@ -64,13 +64,20 @@ try {
   // Optional if indexer deps are not yet installed
 }
 
-// Include compiled Rust brexcode-core binary when built
-const rustBinName = process.platform === 'win32' ? 'brexcode-core.exe' : 'brexcode-core';
-const rustBinSrc = path.join(repoRoot, 'target', 'release', rustBinName);
-if (fs.existsSync(rustBinSrc)) {
-  const binDir = path.join(mediaDir, 'bin');
-  fs.mkdirSync(binDir, { recursive: true });
-  fs.copyFileSync(rustBinSrc, path.join(binDir, rustBinName));
+// Include compiled Rust binaries when built
+const binDir = path.join(mediaDir, 'bin');
+for (const baseName of ['brexcode-core', 'brexcode-agents']) {
+  const binName = process.platform === 'win32' ? `${baseName}.exe` : baseName;
+  const binSrc = path.join(repoRoot, 'target', 'release', binName);
+  if (fs.existsSync(binSrc)) {
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.copyFileSync(binSrc, path.join(binDir, binName));
+  }
+}
+
+const icoSrc = path.join(repoRoot, 'resources/icons/brexcode.ico');
+if (fs.existsSync(icoSrc)) {
+  fs.copyFileSync(icoSrc, path.join(mediaDir, 'brexcode.ico'));
 }
 
 console.log('[brexcode-extension] synced branding, theme, webview, and embedded engine assets.');

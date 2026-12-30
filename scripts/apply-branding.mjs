@@ -207,36 +207,137 @@ patchFile(path.join(rscodeDir, 'native', 'crates', 'app', 'src', 'update', 'test
 );
 
 // 5. Patch Windows packaging & Inno Setup scripts for BrexCode filenames, publisher, and repo URLs
-patchFile(path.join(rscodeDir, 'port', 'tools', 'windows', 'package-windows'), (raw) =>
-  raw
+patchFile(path.join(rscodeDir, 'port', 'tools', 'windows', 'package-windows'), (raw) => {
+  let next = raw
     .replace(
-      'const out = process.env.OUT ?? join(targetDir, `RSCode-${platform}-${arch}`);\nconst product = await buildProduct();\nconst name = product.applicationName;',
+      'const product = await buildProduct();\nconst name = product.applicationName;\nconst out = process.env.OUT ?? join(targetDir, `${product.nameShort}-${platform}-${arch}`);',
       'const product = await buildProduct();\nconst name = product.applicationName;\nconst out = process.env.OUT ?? join(targetDir, `${product.nameShort}-${platform}-${arch}`);'
     )
-    .replaceAll('RSCode-${displayVersion', '${product.nameShort}-${displayVersion')
-);
+    .replaceAll('RSCode-${displayVersion', '${product.nameShort}-${displayVersion');
+  if (!next.includes('brexcode-agents.exe')) {
+    next = next.replace(
+      'const shellCommand = readFileSync(join(vscodeSrc, \'resources/win32/bin/code.cmd\'), \'utf8\').replaceAll(\'@@NAME@@\', name);',
+      'const agentsSrc = join(process.cwd(), \'extensions/builtin/brexcode-ai/media/bin/brexcode-agents.exe\');\nif (await Bun.file(agentsSrc).exists()) { cpSync(agentsSrc, join(out, \'brexcode-agents.exe\')); }\nconst shellCommand = readFileSync(join(vscodeSrc, \'resources/win32/bin/code.cmd\'), \'utf8\').replaceAll(\'@@NAME@@\', name);'
+    );
+  }
+  return next;
+});
 
 patchFile(path.join(rscodeDir, 'port', 'tools', 'windows', 'user-setup'), (raw) =>
   raw.replace('const source = join(targetDir, `RSCode-win32-${arch}`);', 'const source = join(targetDir, `BrexCode-win32-${arch}`);')
 );
 
-patchFile(path.join(rscodeDir, 'port', 'tools', 'windows', 'code.iss'), (raw) =>
-  raw
+patchFile(path.join(rscodeDir, 'port', 'tools', 'windows', 'code.iss'), (raw) => {
+  let next = raw
     .replaceAll('https://github.com/rokartur/rscode/issues', 'https://github.com/BrextherFx/brexcodeIDE/issues')
     .replaceAll('https://github.com/rokartur/rscode/releases', 'https://github.com/BrextherFx/brexcodeIDE/releases')
     .replaceAll('https://github.com/rokartur/rscode', 'https://github.com/BrextherFx/brexcodeIDE')
-    .replace('unrecognized RSCode installation.', 'unrecognized BrexCode installation.')
-);
+    .replace('unrecognized RSCode installation.', 'unrecognized BrexCode installation.');
+  if (next.includes('Name: "{group}\\{#NameLong}"; Filename: "{app}\\{#ApplicationName}.exe"')) {
+    next = next
+      .replace(
+        'Name: "{group}\\{#NameLong}"; Filename: "{app}\\{#ApplicationName}.exe"\nName: "{group}\\BrexCode Agents"; Filename: "{app}\\brexcode-agents.exe"\nName: "{autodesktop}\\{#NameLong}"; Filename: "{app}\\{#ApplicationName}.exe"; Tasks: desktopicon\nName: "{autodesktop}\\BrexCode Agents"; Filename: "{app}\\brexcode-agents.exe"; Tasks: desktopicon',
+        'Name: "{group}\\{#NameLong}"; Filename: "{app}\\brexcode-agents.exe"\nName: "{group}\\BrexCode IDE"; Filename: "{app}\\{#ApplicationName}.exe"; Parameters: "--ide"\nName: "{autodesktop}\\{#NameLong}"; Filename: "{app}\\brexcode-agents.exe"; Tasks: desktopicon'
+      )
+      .replace(
+        'Name: "{group}\\{#NameLong}"; Filename: "{app}\\{#ApplicationName}.exe"\nName: "{autodesktop}\\{#NameLong}"; Filename: "{app}\\{#ApplicationName}.exe"; Tasks: desktopicon',
+        'Name: "{group}\\{#NameLong}"; Filename: "{app}\\brexcode-agents.exe"\nName: "{group}\\BrexCode IDE"; Filename: "{app}\\{#ApplicationName}.exe"; Parameters: "--ide"\nName: "{autodesktop}\\{#NameLong}"; Filename: "{app}\\brexcode-agents.exe"; Tasks: desktopicon'
+      );
+  }
+  next = next
+    .replaceAll(
+      'Filename: "{app}\\{#ApplicationName}.exe"; Description: "{cm:LaunchProgram,{#NameLong}}"',
+      'Filename: "{app}\\brexcode-agents.exe"; Description: "{cm:LaunchProgram,{#NameLong}}"'
+    );
+  return next;
+});
+
+patchFile(path.join(rscodeDir, 'native', 'crates', 'app', 'src', 'main.rs'), (raw) => {
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const norm = raw.replace(/\r\n/g, '\n');
+  if (norm.includes('BREXCODE_IDE_MODE')) {
+    return raw;
+  }
+  const patched = norm
+    .replace(
+      'let args: Vec<String> = std::env::args().collect();',
+      'let raw_args: Vec<String> = std::env::args().collect();\n    let has_ide_flag = raw_args.iter().skip(1).any(|a| a == "--ide");\n    let args: Vec<String> = raw_args.into_iter().filter(|a| a != "--ide").collect();'
+    )
+    .replace(
+      '    if args.iter().any(|arg| arg == "--version" || arg == "-v") {\n        println!("{}", cli::version_message());\n        return Ok(());\n    }\n    let socket = launch::socket_path(&user_data);',
+      `    if args.iter().any(|arg| arg == "--version" || arg == "-v") {
+        println!("{}", cli::version_message());
+        return Ok(());
+    }
+    let force_ide = has_ide_flag
+        || std::env::var_os("BREXCODE_IDE_MODE").as_deref() == Some(std::ffi::OsStr::new("1"))
+        || args.iter().skip(1).any(|a| {
+            matches!(
+                a.as_str(),
+                "--screenshot"
+                    | "--screenshot-keys"
+                    | "--screenshot-input"
+                    | "--export-default-keybindings"
+                    | "--extensionDevelopmentPath"
+                    | "--extensionTestsPath"
+                    | "--diff"
+                    | "-d"
+                    | "--merge"
+                    | "-m"
+                    | "--goto"
+                    | "-g"
+                    | "--wait"
+                    | "-w"
+                    | "--status"
+                    | "-s"
+                    | "--help"
+                    | "-h"
+                    | "--list-extensions"
+                    | "--install-extension"
+                    | "--uninstall-extension"
+                    | "--new-window"
+                    | "-n"
+                    | "-"
+            ) || a.starts_with("--extensionDevelopmentPath=")
+                || a.starts_with("--extensionTestsPath=")
+                || a.starts_with("--screenshot")
+                || (!a.starts_with('-') && std::path::Path::new(a).is_file())
+        });
+    if !force_ide {
+        if let Ok(exe) = std::env::current_exe() {
+            let bin_name = if cfg!(windows) { "brexcode-agents.exe" } else { "brexcode-agents" };
+            if let Some(agents_exe) = exe.parent().map(|p| p.join(bin_name)).filter(|p| p.is_file()) {
+                let mut cmd = std::process::Command::new(agents_exe);
+                if let Some(dir_arg) = args.iter().skip(1).find(|a| !a.starts_with('-') && std::path::Path::new(a).is_dir()) {
+                    cmd.arg(dir_arg);
+                }
+                if cmd.spawn().is_ok() {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    let socket = launch::socket_path(&user_data);`
+    );
+  return eol === '\r\n' ? patched.replace(/\n/g, '\r\n') : patched;
+});
 
 // 6. Patch Linux packaging templates & scripts
-patchFile(path.join(rscodeDir, 'port', 'tools', 'linux', 'package-linux'), (raw) =>
-  raw
+patchFile(path.join(rscodeDir, 'port', 'tools', 'linux', 'package-linux'), (raw) => {
+  let next = raw
     .replace(
       'const out = process.env.OUT ?? join(targetDir, `RSCode-${platform}-${arch}`);\nconst product = await buildProduct();\nconst name = product.applicationName;',
       'const product = await buildProduct();\nconst name = product.applicationName;\nconst out = process.env.OUT ?? join(targetDir, `${product.nameShort}-${platform}-${arch}`);'
     )
-    .replaceAll('RSCode-${displayVersion', '${product.nameShort}-${displayVersion')
-);
+    .replaceAll('RSCode-${displayVersion', '${product.nameShort}-${displayVersion');
+  if (!next.includes('brexcode-agents')) {
+    next = next.replace(
+      "cpSync(join(targetDir, 'release/rscode'), join(out, name));",
+      "cpSync(join(targetDir, 'release/rscode'), join(out, name));\nconst agentsLinuxSrc = join(process.cwd(), 'extensions/builtin/brexcode-ai/media/bin/brexcode-agents');\nif (existsSync(agentsLinuxSrc)) { cpSync(agentsLinuxSrc, join(out, 'brexcode-agents')); }"
+    );
+  }
+  return next;
+});
 
 patchFile(path.join(rscodeDir, 'port', 'tools', 'linux', 'appimage'), (raw) =>
   raw

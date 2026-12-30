@@ -254,6 +254,29 @@ describe('ai-engine HTTP + NDJSON orchestration server', () => {
       const mcpListBody = (await mcpList.json()) as { servers: unknown[]; tools: unknown[] };
       expect(mcpListBody.servers).toHaveLength(1);
       expect(mcpListBody.tools).toHaveLength(1);
+
+      const metricsRes = await fetch(`${base}/system/metrics`);
+      expect(metricsRes.status).toBe(200);
+      const metricsBody = (await metricsRes.json()) as { cpuCores: number; ramTotalGb: number };
+      expect(metricsBody.cpuCores).toBeGreaterThan(0);
+      expect(metricsBody.ramTotalGb).toBeGreaterThan(0);
+
+      const rtSave = await fetch(`${base}/settings/local-runtime`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          enabled: true,
+          provider: 'ollama',
+          port: '11434',
+          modelsKeptLoaded: 'single',
+          serveOnLan: true,
+        }),
+      });
+      expect(rtSave.status).toBe(200);
+      const rtGet = await fetch(`${base}/settings/local-runtime`);
+      const rtBody = (await rtGet.json()) as { runtime: { port: string; serveOnLan: boolean } };
+      expect(rtBody.runtime.port).toBe('11434');
+      expect(rtBody.runtime.serveOnLan).toBe(true);
     } finally {
       await engine.close();
       fs.rmSync(tmp, { recursive: true, force: true });

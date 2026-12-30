@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { AgentOrchestrator } from '@brexcode/agent-core';
 import { HybridRetriever } from '@brexcode/code-retrieval';
@@ -20,9 +21,12 @@ import { createDefaultLocalModelPresets, ModelManager } from '@brexcode/model-pr
 import type {
   ActiveFileContext,
   InteractionMode,
+  LocalServerRuntimeConfig,
   ModelConfig,
+  PermissionPolicy,
   ProposedPatch,
   ProviderKind,
+  SystemMetrics,
 } from '@brexcode/shared-types';
 import {
   isSecretRelativePath,
@@ -207,6 +211,43 @@ export async function createAiEngineServer(options: AiEngineOptions = {}): Promi
         return sendJson(res, 200, { localOnlyMode: models.isLocalOnlyMode() });
       }
 
+      if (req.method === 'GET' && url.pathname === '/settings/local-runtime') {
+        return sendJson(res, 200, { runtime: readLocalRuntimeConfig(db) });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/settings/local-runtime') {
+        const body = await readJsonBody<Partial<LocalServerRuntimeConfig>>(req);
+        const current = readLocalRuntimeConfig(db);
+        const updated: LocalServerRuntimeConfig = {
+          enabled: body.enabled !== undefined ? Boolean(body.enabled) : current.enabled,
+          provider:
+            body.provider === 'lmstudio' ||
+            body.provider === 'ollama' ||
+            body.provider === 'openai-compatible'
+              ? body.provider
+              : current.provider,
+          port:
+            typeof body.port === 'string'
+              ? body.port.replace(/[^0-9]/g, '').slice(0, 5)
+              : current.port,
+          modelsKeptLoaded:
+            body.modelsKeptLoaded === 'all' ||
+            body.modelsKeptLoaded === 'single' ||
+            body.modelsKeptLoaded === 'auto_unload'
+              ? body.modelsKeptLoaded
+              : current.modelsKeptLoaded,
+          serveOnLan:
+            body.serveOnLan !== undefined ? Boolean(body.serveOnLan) : current.serveOnLan,
+        };
+        db.setSetting('localRuntimeConfig', updated);
+        return sendJson(res, 200, { runtime: updated });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/system/metrics') {
+        const metrics = await collectSystemMetrics();
+        return sendJson(res, 200, metrics);
+      }
+
       if (req.method === 'POST' && url.pathname === '/workspaces/index') {
         const body = await readJsonBody<{ workspaceRoot: string; embed?: boolean }>(req);
         const controller = new AbortController();
@@ -259,6 +300,7 @@ export async function createAiEngineServer(options: AiEngineOptions = {}): Promi
           activeFile?: ActiveFileContext;
           diagnostics?: string[];
           approvedToolCallIds?: string[];
+          toolPolicies?: Partial<Record<string, PermissionPolicy>>;
         }>(req);
 
         const ws = db.upsertWorkspace(body.workspaceRoot);
@@ -274,6 +316,11 @@ export async function createAiEngineServer(options: AiEngineOptions = {}): Promi
 
         const controller = new AbortController();
         req.on('close', () => controller.abort());
+        const mcpTools = mcp.listAllTools().map((t) => t.definition);
+        const safePolicies = sanitizeToolPolicies(
+          body.toolPolicies,
+          new Set(mcpTools.map((t) => t.name))
+        );
 
         for await (const event of orchestrator.run({
           workspaceId: ws.id,
@@ -284,7 +331,8 @@ export async function createAiEngineServer(options: AiEngineOptions = {}): Promi
           modelConfigId: body.modelConfigId,
           activeFile: body.activeFile,
           approvedToolCallIds: body.approvedToolCallIds,
-          extraTools: mcp.listAllTools().map((t) => t.definition),
+          toolPolicies: safePolicies,
+          extraTools: mcpTools,
           externalToolExecutor: (call, approved) =>
             mcp.callTool(call.name, call.arguments, { callId: call.id, approved }),
           diagnosticsHandler: body.diagnostics?.length
@@ -584,6 +632,34 @@ function isAuthorizedRequest(req: http.IncomingMessage, expectedToken: string): 
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+const ALLOWED_OVERRIDE_TOOLS = new Set([
+  'read_file',
+  'list_files',
+  'search_code',
+  'find_symbol',
+  'git_diff',
+  'get_diagnostics',
+  'write_file',
+  'apply_patch',
+  'run_tests',
+  'run_command',
+]);
+
+function sanitizeToolPolicies(
+  raw: Partial<Record<string, PermissionPolicy>> | undefined,
+  mcpToolNames: Set<string>
+): Partial<Record<string, PermissionPolicy>> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const clean: Partial<Record<string, PermissionPolicy>> = {};
+  for (const [toolName, policy] of Object.entries(raw)) {
+    if (!ALLOWED_OVERRIDE_TOOLS.has(toolName) && !mcpToolNames.has(toolName)) continue;
+    if (policy === 'allow' || policy === 'review' || policy === 'ask' || policy === 'deny') {
+      clean[toolName] = policy;
+    }
+  }
+  return Object.keys(clean).length > 0 ? clean : undefined;
+}
+
 function sendJson(res: http.ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(payload));
@@ -596,4 +672,121 @@ async function readJsonBody<T>(req: http.IncomingMessage): Promise<T> {
   }
   const raw = Buffer.concat(chunks).toString('utf8').trim();
   return (raw ? JSON.parse(raw) : {}) as T;
+}
+
+const DEFAULT_LOCAL_RUNTIME: LocalServerRuntimeConfig = {
+  enabled: true,
+  provider: 'lmstudio',
+  port: '',
+  modelsKeptLoaded: 'all',
+  serveOnLan: false,
+};
+
+function readLocalRuntimeConfig(db: BrexCodeDatabase): LocalServerRuntimeConfig {
+  const saved = db.getSetting<Partial<LocalServerRuntimeConfig>>('localRuntimeConfig');
+  return {
+    ...DEFAULT_LOCAL_RUNTIME,
+    ...(saved ?? {}),
+  };
+}
+
+let prevCpuSnapshot = snapshotCpuTimes();
+let cachedMetrics: { timestamp: number; data: SystemMetrics } | null = null;
+
+function snapshotCpuTimes(): { idle: number; total: number; cores: number } {
+  const cpus = os.cpus();
+  let idle = 0;
+  let total = 0;
+  for (const cpu of cpus) {
+    const t = cpu.times;
+    idle += t.idle;
+    total += t.user + t.nice + t.sys + t.idle + t.irq;
+  }
+  return { idle, total, cores: cpus.length };
+}
+
+function queryNvidiaGpu(): Promise<{
+  gpuPercent: number;
+  gpuVramUsedGb: number;
+  gpuVramTotalGb: number;
+  gpuVramFreeMb: number;
+  gpuName: string;
+} | null> {
+  return new Promise((resolve) => {
+    execFile(
+      'nvidia-smi',
+      [
+        '--query-gpu=name,utilization.gpu,memory.used,memory.total',
+        '--format=csv,noheader,nounits',
+      ],
+      { timeout: 1200 },
+      (err, stdout) => {
+        if (err || !stdout.trim()) {
+          resolve(null);
+          return;
+        }
+        const firstLine = stdout.trim().split(/\r?\n/)[0] ?? '';
+        const parts = firstLine.split(',').map((s) => s.trim());
+        const gpuName = parts[0] || 'GPU';
+        const util = Number(parts[1]);
+        const usedMb = Number(parts[2]);
+        const totalMb = Number(parts[3]);
+        if (!Number.isFinite(util) || !Number.isFinite(usedMb) || !Number.isFinite(totalMb) || totalMb <= 0) {
+          resolve(null);
+          return;
+        }
+        resolve({
+          gpuPercent: Math.max(0, Math.min(100, Math.round(util))),
+          gpuVramUsedGb: Number((usedMb / 1024).toFixed(1)),
+          gpuVramTotalGb: Number((totalMb / 1024).toFixed(1)),
+          gpuVramFreeMb: Math.max(0, Math.round(totalMb - usedMb)),
+          gpuName,
+        });
+      }
+    );
+  });
+}
+
+async function collectSystemMetrics(): Promise<SystemMetrics> {
+  const now = Date.now();
+  if (cachedMetrics && now - cachedMetrics.timestamp < 1500) {
+    return cachedMetrics.data;
+  }
+
+  const nextCpu = snapshotCpuTimes();
+  const totalDiff = Math.max(1, nextCpu.total - prevCpuSnapshot.total);
+  const idleDiff = Math.max(0, nextCpu.idle - prevCpuSnapshot.idle);
+  const rawCpuPct = Math.round(((totalDiff - idleDiff) / totalDiff) * 100);
+  const cpuPercent =
+    nextCpu.total === prevCpuSnapshot.total
+      ? Math.min(100, Math.round(((os.loadavg()[0] ?? 0) / Math.max(1, nextCpu.cores)) * 100))
+      : Math.max(0, Math.min(100, rawCpuPct));
+  prevCpuSnapshot = nextCpu;
+
+  const totalBytes = os.totalmem();
+  const freeBytes = os.freemem();
+  const usedBytes = Math.max(0, totalBytes - freeBytes);
+  const gib = 1024 * 1024 * 1024;
+  const ramTotalGb = Number((totalBytes / gib).toFixed(1));
+  const ramUsedGb = Number((usedBytes / gib).toFixed(1));
+  const ramFreeGb = Number((freeBytes / gib).toFixed(1));
+  const ramPercent = totalBytes > 0 ? Math.round((usedBytes / totalBytes) * 100) : 0;
+
+  const gpu = await queryNvidiaGpu();
+  const metrics: SystemMetrics = {
+    cpuPercent,
+    cpuCores: nextCpu.cores,
+    ramUsedGb,
+    ramTotalGb,
+    ramFreeGb,
+    ramPercent,
+    gpuPercent: gpu ? gpu.gpuPercent : null,
+    gpuVramUsedGb: gpu ? gpu.gpuVramUsedGb : null,
+    gpuVramTotalGb: gpu ? gpu.gpuVramTotalGb : null,
+    gpuVramFreeMb: gpu ? gpu.gpuVramFreeMb : null,
+    ...(gpu ? { gpuName: gpu.gpuName } : {}),
+  };
+
+  cachedMetrics = { timestamp: now, data: metrics };
+  return metrics;
 }

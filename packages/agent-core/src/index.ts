@@ -298,6 +298,7 @@ export class AgentOrchestrator {
             turnUsage.inputTokens,
             turnUsage.outputTokens
           );
+          yield { type: 'usage', usage: turnUsage };
         }
         finalAssistantText = turnText;
 

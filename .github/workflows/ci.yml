@@ -26,7 +26,7 @@ jobs:
           bun-version: 1.4.5
       - uses: dtolnay/rust-toolchain@stable
       - run: pnpm install --frozen-lockfile || pnpm install
-      - run: cargo build --bin brexcode-core --release
+      - run: cargo build --bin brexcode-core --bin brexcode-agents --release
       - run: cargo clippy --workspace -- -D warnings
       - run: cargo test --workspace
       - run: pnpm typecheck

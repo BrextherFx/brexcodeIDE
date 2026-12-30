@@ -55,6 +55,25 @@
         "title": "BrexCode: Open AI Sidebar"
       },
       {
+        "command": "brexcode.openAgentStudio",
+        "title": "BrexCode: Open Agent Tab",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "brexcode.switchToIde",
+        "title": "BrexCode: Switch to Code IDE",
+        "icon": "$(code)"
+      },
+      {
+        "command": "brexcode.toggleAgentIde",
+        "title": "BrexCode: Toggle Agent Tab / IDE"
+      },
+      {
+        "command": "brexcode.openModelSettingsTab",
+        "title": "BrexCode: Open Local Model Server",
+        "icon": "$(server)"
+      },
+      {
         "command": "brexcode.askAboutSelection",
         "title": "BrexCode: Ask AI About Selection"
       },
@@ -79,11 +98,32 @@
         "title": "BrexCode: Review Changed Files"
       }
     ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "brexcode.openAgentStudio",
+          "when": "view == brexcode.aiSidebar",
+          "group": "navigation"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "brexcode.switchToIde",
+          "when": "activeWebviewPanelId == brexcode.agentStudio",
+          "group": "navigation"
+        }
+      ]
+    },
     "keybindings": [
       {
         "command": "brexcode.openSidebar",
         "key": "ctrl+l",
         "mac": "cmd+l"
+      },
+      {
+        "command": "brexcode.toggleAgentIde",
+        "key": "ctrl+shift+l",
+        "mac": "cmd+shift+l"
       },
       {
         "command": "brexcode.editSelection",

@@ -13,8 +13,11 @@ interface ActiveFilePayload {
 
 class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
+  private studioPanel?: vscode.WebviewPanel;
+  private modelsPanel?: vscode.WebviewPanel;
   private activeAbort?: AbortController;
   private engineReadyPromise?: Promise<void>;
+  private currentConversationId?: string;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -48,24 +51,161 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
       enableScripts: true,
       localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, 'media')],
     };
-    webviewView.webview.html = this.buildHtml(webviewView.webview);
+    webviewView.webview.html = this.buildHtml(webviewView.webview, 'sidebar');
 
     webviewView.webview.onDidReceiveMessage((raw) => {
-      void this.handleMessage(raw as { type: string; [key: string]: unknown });
+      void this.handleMessage(webviewView.webview, raw as { type: string; [key: string]: unknown });
     });
   }
 
+  private async postAll(message: unknown): Promise<void> {
+    if (this.view) {
+      await this.view.webview.postMessage(message);
+    }
+    if (this.studioPanel) {
+      await this.studioPanel.webview.postMessage(message);
+    }
+    if (this.modelsPanel) {
+      await this.modelsPanel.webview.postMessage(message);
+    }
+  }
+
+  async openModelSettingsTab(): Promise<void> {
+    if (this.modelsPanel) {
+      this.modelsPanel.reveal(vscode.ViewColumn.One, false);
+      await this.pushInitialState(this.modelsPanel.webview);
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel(
+      'brexcode.modelSettings',
+      'Local Model Server',
+      vscode.ViewColumn.One,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, 'media')],
+      }
+    );
+    this.modelsPanel = panel;
+    panel.webview.html = this.buildHtml(panel.webview, 'models');
+    panel.webview.onDidReceiveMessage((raw) => {
+      void this.handleMessage(panel.webview, raw as { type: string; [key: string]: unknown });
+    });
+    panel.onDidDispose(() => {
+      if (this.modelsPanel === panel) {
+        this.modelsPanel = undefined;
+      }
+    });
+  }
+
+  isStudioOpen(): boolean {
+    return Boolean(this.studioPanel?.visible);
+  }
+
+  async openAgentStudio(conversationId?: string): Promise<void> {
+    if (conversationId) this.currentConversationId = conversationId;
+    const binName = process.platform === 'win32' ? 'brexcode-agents.exe' : 'brexcode-agents';
+    const candidates = [
+      path.join(path.dirname(process.execPath), binName),
+      path.join(this.extensionUri.fsPath, 'media', 'bin', binName),
+    ];
+    const standaloneBin = candidates.find((p) => fs.existsSync(p));
+    if (standaloneBin && process.env.BREXCODE_OPEN_STUDIO !== '1') {
+      const root = getWorkspaceRoot();
+      const child = spawn(standaloneBin, root ? [root] : [], {
+        detached: true,
+        stdio: 'ignore',
+        env: {
+          ...process.env,
+          BREXCODE_ENGINE_URL: this.engineUrl,
+          ...(this.authToken ? { BREXCODE_ENGINE_TOKEN: this.authToken } : {}),
+        },
+      });
+      child.unref();
+      return;
+    }
+
+    if (this.studioPanel) {
+      this.studioPanel.reveal(vscode.ViewColumn.One, false);
+      await this.pushInitialState(this.studioPanel.webview);
+    } else {
+      const panel = vscode.window.createWebviewPanel(
+        'brexcode.agentStudio',
+        'BrexCode Agent',
+        vscode.ViewColumn.One,
+        {
+          enableScripts: true,
+          retainContextWhenHidden: true,
+          localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, 'media')],
+        }
+      );
+      this.studioPanel = panel;
+      panel.webview.html = this.buildHtml(panel.webview, 'studio');
+      panel.webview.onDidReceiveMessage((raw) => {
+        void this.handleMessage(panel.webview, raw as { type: string; [key: string]: unknown });
+      });
+      panel.onDidDispose(() => {
+        if (this.studioPanel === panel) {
+          this.studioPanel = undefined;
+        }
+      });
+    }
+    await vscode.commands.executeCommand('workbench.action.closeSidebar');
+    await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
+  }
+
+  async switchToIde(
+    target: 'editor' | 'files' | 'terminal' = 'editor',
+    conversationId?: string,
+    relativePath?: string
+  ): Promise<void> {
+    if (conversationId) this.currentConversationId = conversationId;
+    if (this.studioPanel) {
+      const toClose = this.studioPanel;
+      this.studioPanel = undefined;
+      toClose.dispose();
+    }
+    await vscode.commands.executeCommand('workbench.view.explorer');
+    await vscode.commands.executeCommand('brexcode.aiSidebar.focus');
+    if (relativePath) {
+      const root = getWorkspaceRoot();
+      if (root && !relativePath.includes('..') && !path.isAbsolute(relativePath)) {
+        const resolved = path.resolve(root, relativePath);
+        if (resolved.startsWith(`${path.resolve(root)}${path.sep}`) && fs.existsSync(resolved)) {
+          await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(resolved));
+        }
+      }
+    }
+    if (target === 'terminal') {
+      await vscode.commands.executeCommand('workbench.action.terminal.focus');
+    }
+    if (this.view && this.currentConversationId) {
+      await this.syncConversationToWebview(this.view.webview, this.currentConversationId);
+    }
+  }
+
+  async toggleAgentStudio(): Promise<void> {
+    if (this.studioPanel) {
+      await this.switchToIde('editor');
+    } else {
+      await this.openAgentStudio();
+    }
+  }
+
   pushActiveFile(): void {
-    if (!this.view) return;
-    void this.view.webview.postMessage({
+    void this.postAll({
       type: 'active_file',
       activeFile: getActiveFileContext(),
     });
   }
 
   prefillPrompt(mode: 'ask' | 'edit' | 'agent', prompt: string): void {
-    this.view?.show(false);
-    void this.view?.webview.postMessage({ type: 'prefill_prompt', mode, prompt });
+    if (this.studioPanel) {
+      this.studioPanel.reveal(vscode.ViewColumn.One, false);
+    } else {
+      this.view?.show(false);
+    }
+    void this.postAll({ type: 'prefill_prompt', mode, prompt });
   }
 
   async indexCurrentWorkspace(): Promise<void> {
@@ -84,9 +224,110 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  private async handleMessage(msg: { type: string; [key: string]: unknown }): Promise<void> {
+  private async syncConversationToWebview(webview: vscode.Webview, conversationId: string): Promise<void> {
+    if (!conversationId) return;
+    try {
+      const res = await fetch(
+        `${this.engineUrl}/conversations/messages?conversationId=${encodeURIComponent(conversationId)}`,
+        { headers: this.authHeaders() }
+      );
+      if (res.ok) {
+        const body = (await res.json()) as { messages?: unknown[] };
+        await webview.postMessage({
+          type: 'conversation_loaded',
+          conversationId,
+          messages: body.messages ?? [],
+        });
+      }
+    } catch {
+      // Ignore transient engine read errors
+    }
+  }
+
+  private async handleMessage(
+    webview: vscode.Webview,
+    msg: { type: string; [key: string]: unknown }
+  ): Promise<void> {
     if (msg.type === 'ready') {
-      await this.pushInitialState();
+      await this.pushInitialState(webview);
+      return;
+    }
+
+    if (msg.type === 'open_agent_studio') {
+      await this.openAgentStudio(
+        typeof msg.conversationId === 'string' ? msg.conversationId : undefined
+      );
+      return;
+    }
+
+    if (msg.type === 'open_models_tab') {
+      await this.openModelSettingsTab();
+      return;
+    }
+
+    if (msg.type === 'close_models_tab') {
+      if (this.modelsPanel) {
+        const panel = this.modelsPanel;
+        this.modelsPanel = undefined;
+        panel.dispose();
+      }
+      return;
+    }
+
+    if (msg.type === 'get_system_metrics') {
+      try {
+        const res = await fetch(`${this.engineUrl}/system/metrics`, {
+          headers: this.authHeaders(),
+        });
+        if (res.ok) {
+          const metrics = await res.json();
+          await webview.postMessage({ type: 'system_metrics', metrics });
+        }
+      } catch {
+        // Ignore transient probe error
+      }
+      return;
+    }
+
+    if (msg.type === 'set_local_runtime') {
+      const res = await fetch(`${this.engineUrl}/settings/local-runtime`, {
+        method: 'POST',
+        headers: this.authHeaders({ 'content-type': 'application/json' }),
+        body: JSON.stringify(msg.runtime ?? {}),
+      });
+      if (res.ok) {
+        const body = (await res.json()) as { runtime?: unknown };
+        await this.postAll({ type: 'local_runtime_updated', runtime: body.runtime });
+      }
+      return;
+    }
+
+    if (msg.type === 'pick_gguf_file') {
+      const picked = await vscode.window.showOpenDialog({
+        canSelectMany: false,
+        openLabel: 'Import GGUF Model',
+        filters: { 'GGUF Models': ['gguf'] },
+      });
+      const filePath = picked?.[0]?.fsPath;
+      if (filePath) {
+        await webview.postMessage({ type: 'gguf_file_picked', filePath });
+      }
+      return;
+    }
+
+    if (msg.type === 'switch_to_ide') {
+      const target =
+        msg.target === 'files' || msg.target === 'terminal' ? msg.target : 'editor';
+      await this.switchToIde(
+        target,
+        typeof msg.conversationId === 'string' ? msg.conversationId : undefined,
+        typeof msg.relativePath === 'string' ? msg.relativePath : undefined
+      );
+      return;
+    }
+
+    if (msg.type === 'open_workspace_folder') {
+      await vscode.commands.executeCommand('workbench.action.files.openFolder');
       return;
     }
 
@@ -99,7 +340,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
       );
       if (res.ok) {
         const body = (await res.json()) as { files?: string[] };
-        await this.view?.webview.postMessage({ type: 'workspace_files', files: body.files ?? [] });
+        await webview.postMessage({ type: 'workspace_files', files: body.files ?? [] });
       }
       return;
     }
@@ -107,24 +348,17 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
     if (msg.type === 'load_conversation') {
       const conversationId = String(msg.conversationId || '');
       if (!conversationId) return;
-      const res = await fetch(
-        `${this.engineUrl}/conversations/messages?conversationId=${encodeURIComponent(conversationId)}`,
-        { headers: this.authHeaders() }
-      );
-      if (res.ok) {
-        const body = (await res.json()) as { messages?: unknown[] };
-        await this.view?.webview.postMessage({
-          type: 'conversation_loaded',
-          conversationId,
-          messages: body.messages ?? [],
-        });
-      }
+      this.currentConversationId = conversationId;
+      await this.syncConversationToWebview(webview, conversationId);
       return;
     }
 
     if (msg.type === 'delete_conversation') {
       const conversationId = String(msg.conversationId || '');
       if (!conversationId) return;
+      if (this.currentConversationId === conversationId) {
+        this.currentConversationId = undefined;
+      }
       await fetch(
         `${this.engineUrl}/conversations?conversationId=${encodeURIComponent(conversationId)}`,
         { method: 'DELETE', headers: this.authHeaders() }
@@ -176,7 +410,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
       });
       if (res.ok) {
         const body = (await res.json()) as { models?: unknown[] };
-        await this.view?.webview.postMessage({ type: 'models_discovered', models: body.models ?? [] });
+        await webview.postMessage({ type: 'models_discovered', models: body.models ?? [] });
       }
       return;
     }
@@ -189,7 +423,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
       });
       if (res.ok) {
         const result = await res.json();
-        await this.view?.webview.postMessage({ type: 'model_test_result', result });
+        await webview.postMessage({ type: 'model_test_result', result });
       }
       return;
     }
@@ -206,6 +440,36 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
 
     if (msg.type === 'index_workspace') {
       await this.indexCurrentWorkspace();
+      return;
+    }
+
+    if (msg.type === 'git_intelligence') {
+      const root = getWorkspaceRoot();
+      const action = msg.action as 'explain_diff' | 'commit_message' | 'code_review' | undefined;
+      if (!root || !action) return;
+      try {
+        const res = await fetch(`${this.engineUrl}/git/intelligence`, {
+          method: 'POST',
+          headers: this.authHeaders({ 'content-type': 'application/json' }),
+          body: JSON.stringify({
+            workspaceRoot: root,
+            action,
+            modelConfigId: msg.modelConfigId,
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = (await res.json()) as { result?: string };
+        await this.postAll({
+          type: 'git_intelligence_result',
+          action,
+          result: body.result ?? 'No output.',
+        });
+      } catch (err) {
+        await this.postAll({
+          type: 'agent_event',
+          event: { type: 'error', message: err instanceof Error ? err.message : String(err) },
+        });
+      }
       return;
     }
 
@@ -229,7 +493,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
       });
       if (res.ok) {
         const body = (await res.json()) as { patch: unknown };
-        await this.view?.webview.postMessage({ type: 'patch_updated', patch: body.patch });
+        await this.postAll({ type: 'patch_updated', patch: body.patch });
       }
       return;
     }
@@ -244,7 +508,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
         body: JSON.stringify({ workspaceRoot: root, snapshotId: patch.id }),
       });
       if (res.ok) {
-        await this.view?.webview.postMessage({
+        await this.postAll({
           type: 'patch_updated',
           patch: { ...patch, state: 'generated' },
         });
@@ -302,13 +566,16 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
     };
   }
 
-  private async pushInitialState(): Promise<void> {
+  private async pushInitialState(targetWebview?: vscode.Webview): Promise<void> {
+    const webview = targetWebview ?? this.view?.webview;
+    if (!webview) return;
     if (this.engineReadyPromise) {
       await this.engineReadyPromise.catch(() => {});
     }
+    const root = getWorkspaceRoot();
+    const workspaceName = root ? path.basename(root) : '';
     try {
       const payload = await this.fetchModelsPayload();
-      const root = getWorkspaceRoot();
       let conversations: unknown[] = [];
       if (root) {
         const convRes = await fetch(
@@ -320,23 +587,54 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
           conversations = convBody.conversations ?? [];
         }
       }
+      let localRuntime: unknown = undefined;
+      try {
+        const rtRes = await fetch(`${this.engineUrl}/settings/local-runtime`, {
+          headers: this.authHeaders(),
+        });
+        if (rtRes.ok) {
+          const rtBody = (await rtRes.json()) as { runtime?: unknown };
+          localRuntime = rtBody.runtime;
+        }
+      } catch {
+        // Ignore optional runtime probe
+      }
+      let systemMetrics: unknown = undefined;
+      try {
+        const mRes = await fetch(`${this.engineUrl}/system/metrics`, {
+          headers: this.authHeaders(),
+        });
+        if (mRes.ok) {
+          systemMetrics = await mRes.json();
+        }
+      } catch {
+        // Ignore optional metrics probe
+      }
       this.output.appendLine(`Loaded ${payload.models.length} model(s) from ${this.engineUrl}`);
-      await this.view?.webview.postMessage({
+      await webview.postMessage({
         type: 'init',
         ...payload,
         conversations,
+        workspaceName,
+        localRuntime,
+        systemMetrics,
+        activeConversationId: this.currentConversationId,
         activeFile: getActiveFileContext(),
       });
+      if (this.currentConversationId) {
+        await this.syncConversationToWebview(webview, this.currentConversationId);
+      }
     } catch (err) {
       this.output.appendLine(
         `AI Engine connection failed (${this.engineUrl}): ${err instanceof Error ? err.message : String(err)}`
       );
-      await this.view?.webview.postMessage({
+      await webview.postMessage({
         type: 'init',
         models: [],
         localOnlyMode: false,
         credentialStatus: {},
         conversations: [],
+        workspaceName,
         activeFile: getActiveFileContext(),
       });
     }
@@ -345,7 +643,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
   private async pushModelsState(): Promise<void> {
     try {
       const payload = await this.fetchModelsPayload();
-      await this.view?.webview.postMessage({ type: 'models_updated', ...payload });
+      await this.postAll({ type: 'models_updated', ...payload });
     } catch {
       // Ignore transient errors
     }
@@ -361,7 +659,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
       );
       if (res.ok) {
         const body = (await res.json()) as { conversations?: unknown[] };
-        await this.view?.webview.postMessage({
+        await this.postAll({
           type: 'conversations_updated',
           conversations: body.conversations ?? [],
         });
@@ -374,7 +672,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
   private async streamAgentRun(msg: Record<string, unknown>): Promise<void> {
     const root = getWorkspaceRoot();
     if (!root) {
-      await this.view?.webview.postMessage({
+      await this.postAll({
         type: 'agent_event',
         event: { type: 'error', message: 'Open a workspace folder before running BrexCode AI.' },
       });
@@ -422,6 +720,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
           activeFile: getActiveFileContext(),
           diagnostics,
           approvedToolCallIds: msg.approvedToolCallIds,
+          toolPolicies: msg.toolPolicies,
         }),
         signal: controller.signal,
       });
@@ -440,7 +739,10 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
         for (const line of lines) {
           if (!line.trim()) continue;
           const parsed = JSON.parse(line) as { event: unknown; conversationId?: string };
-          await this.view?.webview.postMessage({
+          if (parsed.conversationId) {
+            this.currentConversationId = parsed.conversationId;
+          }
+          await this.postAll({
             type: 'agent_event',
             event: parsed.event,
             conversationId: parsed.conversationId,
@@ -450,7 +752,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
       await this.pushConversations();
     } catch (err) {
       if (!controller.signal.aborted) {
-        await this.view?.webview.postMessage({
+        await this.postAll({
           type: 'agent_event',
           event: { type: 'error', message: err instanceof Error ? err.message : String(err) },
         });
@@ -458,7 +760,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
     }
   }
 
-  private buildHtml(webview: vscode.Webview): string {
+  private buildHtml(webview: vscode.Webview, initialView: 'sidebar' | 'studio' | 'models' = 'sidebar'): string {
     const nonce = crypto.randomBytes(16).toString('hex');
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'webview.js'));
     const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this.extensionUri, 'media', 'webview.css'));
@@ -473,7 +775,7 @@ class BrexCodeSidebarProvider implements vscode.WebviewViewProvider {
     <title>BrexCode</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root" data-view="${initialView}"></div>
     <script nonce="${nonce}" src="${scriptUri.toString()}"></script>
   </body>
 </html>`;
@@ -495,6 +797,10 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('brexcode.openSidebar', () => {
       void vscode.commands.executeCommand('brexcode.aiSidebar.focus');
     }),
+    vscode.commands.registerCommand('brexcode.openAgentStudio', () => provider.openAgentStudio()),
+    vscode.commands.registerCommand('brexcode.switchToIde', () => provider.switchToIde('editor')),
+    vscode.commands.registerCommand('brexcode.toggleAgentIde', () => provider.toggleAgentStudio()),
+    vscode.commands.registerCommand('brexcode.openModelSettingsTab', () => provider.openModelSettingsTab()),
     vscode.commands.registerCommand('brexcode.askAboutSelection', () => {
       provider.prefillPrompt('ask', 'Explain the selected code and identify any edge cases.');
     }),
@@ -517,14 +823,33 @@ export function activate(context: vscode.ExtensionContext): void {
     )
   );
 
+  const initialConv = process.env.BREXCODE_ACTIVE_CONVERSATION;
+  if (initialConv) {
+    void provider.switchToIde('editor', initialConv);
+  }
+
+  const openModels = process.env.BREXCODE_OPEN_MODELS === '1';
+  const openStudio = process.env.BREXCODE_OPEN_STUDIO === '1';
+  const openTerminal = process.env.BREXCODE_OPEN_TERMINAL === '1';
   const shouldAutoOpen =
     process.env.BREXCODE_OPEN_SIDEBAR === '1' ||
     !context.globalState.get<boolean>('brexcode.didAutoOpenSidebar');
 
-  if (shouldAutoOpen) {
+  if (openModels) {
+    setTimeout(() => {
+      void provider.openModelSettingsTab();
+    }, 900);
+  } else if (openStudio) {
+    setTimeout(() => {
+      void provider.openAgentStudio();
+    }, 900);
+  } else if (shouldAutoOpen) {
     void context.globalState.update('brexcode.didAutoOpenSidebar', true);
     setTimeout(() => {
       void vscode.commands.executeCommand('brexcode.aiSidebar.focus');
+      if (openTerminal) {
+        void vscode.commands.executeCommand('workbench.action.terminal.focus');
+      }
     }, 1000);
   }
 }

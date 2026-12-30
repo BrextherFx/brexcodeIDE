@@ -36,6 +36,31 @@ declare module 'vscode' {
     show(preserveFocus?: boolean): void;
   }
 
+  export enum ViewColumn {
+    Active = -1,
+    Beside = -2,
+    One = 1,
+    Two = 2,
+    Three = 3,
+  }
+
+  export interface WebviewPanelOptions {
+    readonly enableFindWidget?: boolean;
+    readonly retainContextWhenHidden?: boolean;
+  }
+
+  export interface WebviewPanel {
+    readonly viewType: string;
+    title: string;
+    readonly webview: Webview;
+    readonly visible: boolean;
+    readonly active: boolean;
+    reveal(viewColumn?: ViewColumn, preserveFocus?: boolean): void;
+    dispose(): void;
+    onDidDispose(listener: () => void): Disposable;
+    onDidChangeViewState(listener: (e: { readonly webviewPanel: WebviewPanel }) => void): Disposable;
+  }
+
   export interface WebviewViewProvider {
     resolveWebviewView(webviewView: WebviewView): void | Thenable<void>;
   }
@@ -72,9 +97,20 @@ declare module 'vscode' {
     export const activeTextEditor: TextEditor | undefined;
     export function createOutputChannel(name: string): OutputChannel;
     export function registerWebviewViewProvider(viewId: string, provider: WebviewViewProvider): Disposable;
+    export function createWebviewPanel(
+      viewType: string,
+      title: string,
+      showOptions: ViewColumn | { viewColumn: ViewColumn; preserveFocus?: boolean },
+      options?: { enableScripts?: boolean; localResourceRoots?: Uri[] } & WebviewPanelOptions
+    ): WebviewPanel;
     export function onDidChangeActiveTextEditor(listener: (editor: TextEditor | undefined) => void): Disposable;
     export function showInformationMessage(message: string): Thenable<string | undefined>;
     export function showErrorMessage(message: string): Thenable<string | undefined>;
+    export function showOpenDialog(options: {
+      canSelectMany?: boolean;
+      openLabel?: string;
+      filters?: Record<string, string[]>;
+    }): Thenable<Uri[] | undefined>;
   }
 
   export namespace commands {

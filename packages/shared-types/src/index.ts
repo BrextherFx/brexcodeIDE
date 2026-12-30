@@ -242,9 +242,40 @@ export interface ActiveFileContext {
   };
 }
 
+export interface AutoApproveConfig {
+  enabled: boolean;
+  readFiles: boolean;
+  editFiles: boolean;
+  executeSafeCommands: boolean;
+  useMcp: boolean;
+}
+
+export interface SystemMetrics {
+  cpuPercent: number;
+  cpuCores: number;
+  ramUsedGb: number;
+  ramTotalGb: number;
+  ramFreeGb: number;
+  ramPercent: number;
+  gpuPercent: number | null;
+  gpuVramUsedGb: number | null;
+  gpuVramTotalGb: number | null;
+  gpuVramFreeMb: number | null;
+  gpuName?: string;
+}
+
+export interface LocalServerRuntimeConfig {
+  enabled: boolean;
+  provider: 'lmstudio' | 'ollama' | 'openai-compatible';
+  port: string;
+  modelsKeptLoaded: 'all' | 'single' | 'auto_unload';
+  serveOnLan: boolean;
+}
+
 export type AgentEvent =
   | { type: 'status'; status: AgentRunStatus; detail?: string }
   | { type: 'text_delta'; delta: string }
+  | { type: 'usage'; usage: TokenUsage }
   | { type: 'tool_start'; toolCall: ToolCallRequest }
   | { type: 'tool_result'; result: ToolCallResult }
   | { type: 'patch_proposed'; patch: ProposedPatch }

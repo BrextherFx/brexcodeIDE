@@ -16,7 +16,7 @@ else
 fi
 
 if [ ! -f "$VSCODE_DIR/package.json" ]; then
-  echo "[BrexCode] Cloning VS Code $VscodeTag into $VSCODE_DIR..."
+  echo "[BrexCode] Cloning VS Code $VSCODE_TAG into $VSCODE_DIR..."
   git clone --depth 1 --branch "$VSCODE_TAG" -c core.autocrlf=false -c core.eol=lf https://github.com/microsoft/vscode.git "$VSCODE_DIR"
 fi
 
@@ -30,8 +30,9 @@ fi
 
 (
   cd "$REPO_ROOT"
-  cargo build --bin brexcode-core --release
+  cargo build --bin brexcode-core --bin brexcode-agents --release
   pnpm build
+  node "$REPO_ROOT/apps/brexcode-extension/scripts/sync-assets.mjs"
   node "$REPO_ROOT/scripts/apply-branding.mjs"
 )
 

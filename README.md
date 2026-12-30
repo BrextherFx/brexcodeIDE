@@ -15,7 +15,7 @@
 
 ## Overview
 
-**BrexCode** is a fast, local-first AI code editor and autonomous engineering workbench powered by a **native Rust + GPUI workbench** ([rokartur/rscode](https://github.com/rokartur/rscode)), **Bun extension host**, and **Zig `libghostty-vt` terminal**, integrated with BrexCode's **TypeScript AI orchestration engine**, **SQLite FTS5**, **Tree-sitter WASM**, and **Rust core worker crates**. It runs locally offline via **LM Studio** and **Ollama**, and connects to **OpenAI**, **Anthropic**, **Google Gemini**, or custom OpenAI-compatible endpoints.
+**BrexCode** is a fast, local-first AI code editor and autonomous engineering workbench powered by a **native Rust + GPUI workbench** ([rokartur/rscode](https://github.com/rokartur/rscode)), a standalone full-screen **BrexCode Agents** desktop window (`brexcode-agents.exe`), **Bun extension host**, and **Zig `libghostty-vt` terminal**, integrated with BrexCode's **TypeScript AI orchestration engine**, **SQLite FTS5**, **Tree-sitter WASM**, and **Rust core worker crates**. It runs locally offline via **LM Studio** and **Ollama**, and connects to **OpenAI**, **Anthropic**, **Google Gemini**, or custom OpenAI-compatible endpoints.
 
 <p align="center">
   <img src="resources/icons/brexcode-1024.png" alt="BrexCode 乙 Emblem" width="96" />
@@ -37,12 +37,14 @@ Prebuilt binaries are published on [GitHub Releases](https://github.com/Brexther
 
 | Area | Capabilities |
 | --- | --- |
+| **Standalone Agent Studio (Default Entrypoint)** | Launching BrexCode opens full-screen **BrexCode Agents** (`brexcode-agents.exe`) first by default; the top `[ Agent \| IDE ]` switch, `Files (IDE)`, `Terminal`, and `Open IDE` open a separate `brexcode.exe` IDE window sharing the authenticated AI engine and SQLite history (`--ide` / `-Ide` opens the IDE directly) |
 | **Native Rust Workbench** | GPU-rendered GPUI editor, file explorer, command palette, TextMate + Tree-sitter highlighting, `libghostty-vt` integrated terminal, Git view, Open VSX extensions, WebView2/WebKitGTK sidebars, and `BrexCode Dark` theme |
 | **Three AI Modes** | **Ask** (read-only Q&A), **Edit** (scoped side-by-side diffs with rollback), **Agent** (multi-step planning, file edits, diagnostics, and verified test execution) |
+| **Local Model Server & Telemetry** | Real-time CPU / RAM / GPU usage telemetry, `Connect` endpoint & masked key, catalog + GGUF model management, and runtime configuration inside both `BrexCode Agents` and the IDE |
 | **Codebase Intelligence** | Incremental `@vscode/tree-sitter-wasm` AST indexing, SQLite FTS5 lexical search, dependency graph retrieval, `.brexcoderules`, and token-budgeted context assembly |
 | **Model & Credential Vault** | Per-role routing (`chat`, `coding`, `agent`, `autocomplete`, `embeddings`, `code_review`), fallback chains, local-only mode, Windows DPAPI / Linux `libsecret` key storage |
 | **Security & Tool Policy** | Workspace-confined file access, symlink escape prevention, shell command approval prompts, SQLite pre-edit `patch_snapshots`, and MCP JSON-RPC 2.0 tool gating |
-| **Design System** | Neutral Graphite UI surfaces (`#111113` / `#161618` / `#19191c`) following [unslop](https://github.com/heydamir/unslop) principles paired with [Aceternity UI](https://ui.aceternity.com/) interactive controls |
+| **Design System** | Crisp dark Graphite surfaces (`#0e0e11` / `#131316` / `#161619`) built with `aiforui.dev` / `tasteskill.dev` / `interfaces.dev` optical ergonomics, `transitions.dev` search & command-line skeleton shimmers (`Ctrl+K` palette), [unslop](https://github.com/heydamir/unslop) contrast tokens, and [Aceternity UI](https://ui.aceternity.com/) `DotBackground`, `Spotlight`, `BackgroundBeams`, buttons, and vanish prompt controls |
 
 ## Repository Structure
 
@@ -53,7 +55,7 @@ Prebuilt binaries are published on [GitHub Releases](https://github.com/Brexther
 | `apps/ai-sidebar-ui` | React 19 + TypeScript + Tailwind CSS v4 webview sidebar UI |
 | `apps/ai-engine` | Localhost HTTP/NDJSON AI server (`127.0.0.1:4389`) running on Bun/Node with Bearer token authentication |
 | `packages/*` | Shared TypeScript modules (`shared-types`, `config`, `database`, `model-providers`, `tool-registry`, `codebase-indexer`, `code-retrieval`, `agent-core`, `mcp-client`, `ui-components`) |
-| `crates/*` | Rust workspace (`security`, `filesystem`, `indexing`, `search`, `process-manager`, `git-engine`, `brexcode-core`) |
+| `crates/*` | Rust workspace (`security`, `filesystem`, `indexing`, `search`, `process-manager`, `git-engine`, `brexcode-core`, `brexcode-agents`) |
 | `resources/*` | Custom `乙` emblem icons (`.svg`, `.ico`, `.png`, Inno `.bmp`, GPUI `brexcode-gpui-letterpress.svg`), branding overlays, `BrexCode Dark` theme, and default prompts |
 | `tests/*` | Package unit tests, loopback TCP provider/security integration tests, agent eval benchmarks, and Playwright headless Chromium E2E tests |
 
@@ -65,7 +67,7 @@ pnpm check:prereqs
 
 # 2. Install dependencies, build BrexCode crates & packages, and run tests
 pnpm install
-cargo build --bin brexcode-core --release
+cargo build --bin brexcode-core --bin brexcode-agents --release
 pnpm build
 pnpm typecheck
 pnpm lint
@@ -75,14 +77,15 @@ cargo test --workspace
 # 3. Hydrate, brand, build native GPUI BrexCode, and launch on Windows
 .\scripts\setup-rscode.ps1
 .\scripts\build-win-exe.ps1 -SkipSetup
-.\scripts\launch-brexcode.ps1
+.\scripts\launch-brexcode.ps1          # Launches BrexCode Agents first
+.\scripts\launch-brexcode.ps1 -Ide     # Launches BrexCode IDE directly
 ```
 
 ## Packaging Releases
 
 ```powershell
 # Build Windows Setup Installer (.exe) and Portable (.zip) into release/
-.\scripts\package-release-win.ps1 -Version "0.2.0"
+.\scripts\package-release-win.ps1 -Version "0.2.1"
 ```
 
 See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) and [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md) for platform build requirements and CI release workflows.

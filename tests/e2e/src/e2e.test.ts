@@ -108,7 +108,7 @@ describe('BrexCode E2E Webview + AI Engine Playwright Workflow & Performance', (
         return;
       }
 
-      const page = await browser.newPage();
+      const page = await browser.newPage({ viewport: { width: 246, height: 785 } });
       const t0 = performance.now();
       await page.goto(
         `http://127.0.0.1:${uiServer.port}/?engineUrl=${encodeURIComponent(`http://127.0.0.1:${engine.port}`)}`
@@ -119,25 +119,59 @@ describe('BrexCode E2E Webview + AI Engine Playwright Workflow & Performance', (
       const mountMs = performance.now() - t0;
       expect(mountMs).toBeLessThan(10_000);
 
-      // Switch to Agent mode & open Models drawer
+      // Verify zero horizontal overflow at native RSCode 246px sidebar width
+      const overflowPx = await page.evaluate(() => {
+        const doc = (
+          globalThis as {
+            document?: { documentElement: { scrollWidth: number; clientWidth: number } };
+          }
+        ).document;
+        return doc ? doc.documentElement.scrollWidth - doc.documentElement.clientWidth : 0;
+      });
+      expect(overflowPx).toBeLessThanOrEqual(0);
+
+      // Toggle Auto-approve bar switch & verify persisted state indicator
+      const autoSwitch = page.getByRole('switch', { name: 'Toggle auto-approve' });
+      await autoSwitch.click();
+      expect(await autoSwitch.getAttribute('aria-checked')).toBe('true');
+
+      // Switch to Agent mode & open Local Model Server drawer (verifies telemetry, Connect, Runtime & Model Test)
       await page.getByRole('tab', { name: 'Agent' }).click();
       await page.getByRole('button', { name: 'Models' }).click();
       await page.getByText('Model & Credential Manager').waitFor();
+      await page.getByText('Local Model Server').waitFor();
+      await page.getByText('RAM', { exact: true }).waitFor();
       await page.getByRole('button', { name: 'Test' }).first().click();
       await page.getByText(/Connected \(lmstudio\)/).waitFor();
       await page.getByRole('button', { name: 'Models' }).click();
 
-      // Send prompt and verify Markdown + code block + Copy button rendered
+      // Send prompt and verify Markdown + code block + TaskHeader live token usage + Copy button
       const textarea = page.locator('textarea');
       await textarea.fill('Explain ok flag');
       await page.getByRole('button', { name: 'Send' }).click();
 
       await page.getByText('export const ok = true;').waitFor();
+      await page.getByText(/↑18 ↓11/).waitFor();
       await page.getByRole('button', { name: 'Copy' }).first().waitFor();
 
       // Open History drawer and confirm persisted conversation exists
       await page.getByRole('button', { name: 'History' }).click();
       await page.getByText(/Conversations \(1\)/).waitFor();
+
+      // Expand to desktop viewport, switch to Agent Studio Tab, and open 2-pane Local Model Server settings
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.getByRole('button', { name: 'Open Agent Tab' }).click();
+      await page.getByRole('button', { name: 'New session' }).waitFor();
+      await page.getByRole('button', { name: 'Models' }).click();
+      await page.getByPlaceholder('Search settings').waitFor();
+      await page.getByText('Serve on local network').waitFor();
+      await page.getByRole('button', { name: 'Close settings' }).click();
+      await page.getByRole('tablist', { name: 'Workspace view switcher' }).waitFor();
+      await page.getByRole('tab', { name: 'IDE' }).click();
+
+      // Back in docked IDE sidebar view seamlessly preserving the conversation
+      await page.getByRole('button', { name: 'History' }).waitFor();
+      await page.getByText('export const ok = true;').waitFor();
     } finally {
       await browser?.close();
       await engine.close();

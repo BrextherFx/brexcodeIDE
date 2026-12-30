@@ -27,7 +27,10 @@ describe('brexcode-ai Code OSS extension manifest & assets', () => {
     expect(pkg.contributes.viewsContainers.secondarySidebar[0]?.id).toBe('brexcode');
     expect(pkg.contributes.views.brexcode?.[0]?.id).toBe('brexcode.aiSidebar');
     expect(pkg.contributes.commands.some((c) => c.command === 'brexcode.openSidebar')).toBe(true);
+    expect(pkg.contributes.commands.some((c) => c.command === 'brexcode.openAgentStudio')).toBe(true);
+    expect(pkg.contributes.commands.some((c) => c.command === 'brexcode.switchToIde')).toBe(true);
     expect(pkg.contributes.keybindings.some((k) => k.key === 'ctrl+l')).toBe(true);
+    expect(pkg.contributes.keybindings.some((k) => k.key === 'ctrl+shift+l')).toBe(true);
     expect(pkg.contributes.themes[0]?.label).toBe('BrexCode Dark');
   });
 

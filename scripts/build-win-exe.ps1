@@ -16,10 +16,12 @@ if (-not $SkipSetup) {
 } else {
   Push-Location $RepoRoot
   try {
-    cargo build --bin brexcode-core --release
-    if ($LASTEXITCODE -ne 0) { throw "cargo build brexcode-core failed" }
+    cargo build --bin brexcode-core --bin brexcode-agents --release
+    if ($LASTEXITCODE -ne 0) { throw "cargo build brexcode-core/brexcode-agents failed" }
     pnpm build
     if ($LASTEXITCODE -ne 0) { throw "pnpm build failed" }
+    node (Join-Path $RepoRoot "apps\brexcode-extension\scripts\sync-assets.mjs")
+    if ($LASTEXITCODE -ne 0) { throw "sync-assets failed" }
     node (Join-Path $RepoRoot "scripts\apply-branding.mjs")
     if ($LASTEXITCODE -ne 0) { throw "apply-branding failed" }
   } finally {

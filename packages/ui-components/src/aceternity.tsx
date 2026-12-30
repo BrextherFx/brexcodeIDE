@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Search, X } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { AnimatePresence, motion, useAnimate } from 'motion/react';
 import { twMerge } from 'tailwind-merge';
@@ -322,15 +323,15 @@ export function PlaceholdersAndVanishPrompt({
             vanishing && 'text-transparent'
           )}
         />
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="popLayout" initial={false}>
           {!value && !vanishing && (
             <motion.span
               key={currentPlaceholder}
               initial={{ y: 4, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: -4, opacity: 0 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-none absolute left-2 top-1.5 right-2 truncate text-[13px] leading-5 text-[#85858b]"
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-none absolute left-2 top-1.5 right-2 truncate text-[13px] leading-5 text-[#9c9ca4]"
             >
               {placeholders[currentPlaceholder]}
             </motion.span>
@@ -338,15 +339,15 @@ export function PlaceholdersAndVanishPrompt({
         </AnimatePresence>
       </div>
 
-      <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#ededed]/[0.06] pt-2">
-        <div className="flex min-w-0 items-center gap-1 whitespace-nowrap text-[11px] text-[#85858b]">
-          <kbd className="rounded-[4px] border border-[#ededed]/10 bg-[#222226] px-1 py-0.5 font-mono text-[10px] text-[#a1a1a6]">
+      <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#ededed]/[0.07] pt-2">
+        <div className="flex min-w-0 items-center gap-1 whitespace-nowrap text-[11px] text-[#9c9ca4]">
+          <kbd className="rounded-[4px] border border-[#ededed]/12 bg-[#222226] px-1 py-0.5 font-mono text-[10px] text-[#c4c4ca]">
             Enter
           </kbd>
           <span>send</span>
-          <span className="hidden items-center gap-1 min-[315px]:inline-flex">
+          <span className="hidden items-center gap-1 min-[390px]:inline-flex">
             <span className="text-[#ededed]/20">·</span>
-            <kbd className="rounded-[4px] border border-[#ededed]/10 bg-[#222226] px-1 py-0.5 font-mono text-[10px] text-[#a1a1a6]">
+            <kbd className="rounded-[4px] border border-[#ededed]/12 bg-[#222226] px-1 py-0.5 font-mono text-[10px] text-[#c4c4ca]">
               Shift+Enter
             </kbd>
             <span>line</span>
@@ -378,3 +379,343 @@ export function PlaceholdersAndVanishPrompt({
     </div>
   );
 }
+
+/**
+ * Adapted from Aceternity UI Dot Background (`ui.aceternity.com/components/grid-and-dot-backgrounds`).
+ * Renders a restrained Graphite dot matrix with radial edge fade so foreground content holds contrast.
+ */
+export function DotBackground({
+  className,
+}: {
+  className?: string;
+}): React.JSX.Element {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        'pointer-events-none absolute inset-0 overflow-hidden',
+        className
+      )}
+    >
+      <div
+        className="absolute inset-0"
+        style={{
+          backgroundImage:
+            'radial-gradient(rgba(237, 237, 237, 0.14) 1px, transparent 1px)',
+          backgroundSize: '20px 20px',
+          maskImage:
+            'radial-gradient(ellipse 72% 64% at 50% 42%, black 22%, transparent 82%)',
+          WebkitMaskImage:
+            'radial-gradient(ellipse 72% 64% at 50% 42%, black 22%, transparent 82%)',
+        }}
+      />
+    </div>
+  );
+}
+
+/**
+ * Adapted from Aceternity UI Spotlight (`ui.aceternity.com/components/spotlight`),
+ * subtle ambient lighting aligned to BrexCode's cool Graphite + Cobalt system.
+ */
+export function Spotlight({
+  className,
+  fill = '#3b82f6',
+}: {
+  className?: string;
+  fill?: string;
+}): React.JSX.Element {
+  return (
+    <motion.svg
+      aria-hidden="true"
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 1.1, ease: [0.16, 1, 0.3, 1] }}
+      className={cn(
+        'pointer-events-none absolute h-[145%] w-[125%] max-w-none',
+        className
+      )}
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 3787 2842"
+      fill="none"
+    >
+      <g filter="url(#bx-spotlight-filter)">
+        <ellipse
+          cx="1924.71"
+          cy="273.501"
+          rx="1924.71"
+          ry="273.501"
+          transform="matrix(-0.822377 -0.568943 -0.568943 0.822377 3631.88 2291.09)"
+          fill={fill}
+          fillOpacity="0.11"
+        />
+      </g>
+      <defs>
+        <filter
+          id="bx-spotlight-filter"
+          x="0.860352"
+          y="0.838989"
+          width="3785.16"
+          height="2840.26"
+          filterUnits="userSpaceOnUse"
+          colorInterpolationFilters="sRGB"
+        >
+          <feFlood floodOpacity="0" result="BackgroundImageFix" />
+          <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape" />
+          <feGaussianBlur stdDeviation="165" result="effect1_foregroundBlur" />
+        </filter>
+      </defs>
+    </motion.svg>
+  );
+}
+
+const BEAM_PATHS = [
+  'M-380 -189C-380 -189 -312 216 152 343C616 470 684 875 684 875',
+  'M-320 -210C-320 -210 -252 195 212 322C676 449 744 854 744 854',
+  'M-240 -230C-240 -230 -160 175 290 302C740 429 820 834 820 834',
+  'M-140 -250C-140 -250 -40 160 390 290C820 420 920 820 920 820',
+  'M-20 -265C-20 -265 95 148 510 278C925 408 1040 805 1040 805',
+  'M110 -275C110 -275 235 135 635 268C1035 401 1165 795 1165 795',
+  'M250 -285C250 -285 385 125 765 258C1145 391 1295 785 1295 785',
+  'M390 -295C390 -295 535 115 900 248C1265 381 1425 775 1425 775',
+] as const;
+
+/**
+ * Adapted from Aceternity UI BackgroundBeams (`ui.aceternity.com/components/background-beams`),
+ * animated curved SVG beams swept gently across the standalone Agent Studio canvas.
+ */
+export const BackgroundBeams = React.memo(function BackgroundBeams({
+  className,
+}: {
+  className?: string;
+}): React.JSX.Element {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        'pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden [mask-image:radial-gradient(ellipse_at_center,white_25%,transparent_88%)]',
+        className
+      )}
+    >
+      <svg
+        className="h-full w-full min-w-[960px]"
+        viewBox="0 0 900 540"
+        fill="none"
+        preserveAspectRatio="xMidYMid slice"
+      >
+        {BEAM_PATHS.map((d, index) => (
+          <path
+            key={d}
+            d={d}
+            stroke={`url(#bx-beam-grad-${index})`}
+            strokeWidth="1"
+            strokeOpacity="0.48"
+          />
+        ))}
+        <defs>
+          {BEAM_PATHS.map((_, index) => (
+            <motion.linearGradient
+              key={index}
+              id={`bx-beam-grad-${index}`}
+              gradientUnits="userSpaceOnUse"
+              initial={{ x1: '0%', y1: '0%', x2: '0%', y2: '0%' }}
+              animate={{
+                x1: ['0%', '100%'],
+                x2: ['0%', '92%'],
+                y1: ['0%', '100%'],
+                y2: ['0%', '96%'],
+              }}
+              transition={{
+                duration: 10 + (index % 4) * 2.5,
+                ease: 'linear',
+                repeat: Infinity,
+                repeatType: 'loop',
+                delay: index * 0.7,
+              }}
+            >
+              <stop stopColor="#3b82f6" stopOpacity="0" />
+              <stop offset="35%" stopColor="#60a5fa" stopOpacity="0.45" />
+              <stop offset="65%" stopColor="#a1a1aa" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#3b82f6" stopOpacity="0" />
+            </motion.linearGradient>
+          ))}
+        </defs>
+      </svg>
+    </div>
+  );
+});
+
+/**
+ * Inspired by transitions.dev (`github.com/Jakubantalik/transitions.dev`):
+ * Structural dashed wireframe skeleton rows for search bars & command palettes during loading or filtering.
+ */
+export function SearchSkeletonRows({
+  rows = 3,
+  compact = false,
+  label,
+}: {
+  rows?: number;
+  compact?: boolean;
+  label?: string;
+}): React.JSX.Element {
+  const widths = ['w-[68%]', 'w-[52%]', 'w-[78%]', 'w-[60%]'];
+  return (
+    <div
+      role="status"
+      aria-label={label || 'Loading items'}
+      className={cn('space-y-1.5', compact ? 'px-1 py-1' : 'px-2 py-2')}
+    >
+      {Array.from({ length: rows }).map((_, i) => (
+        <div
+          key={i}
+          className={cn(
+            'flex items-center justify-between gap-2 rounded-[7px] border border-dashed border-[#ededed]/[0.09] bg-[#161618]/65 px-2.5',
+            compact ? 'h-8' : 'h-10'
+          )}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="h-3.5 w-3.5 shrink-0 rounded-[4px] bg-[#ededed]/[0.08]" />
+            <span
+              className={cn(
+                'relative block h-2.5 overflow-hidden rounded-[4px] bg-[#ededed]/[0.07]',
+                widths[i % widths.length]
+              )}
+            >
+              <motion.span
+                aria-hidden="true"
+                initial={{ x: '-100%' }}
+                animate={{ x: '100%' }}
+                transition={{
+                  duration: 1.4,
+                  repeat: Infinity,
+                  ease: [0.16, 1, 0.3, 1],
+                  delay: i * 0.12,
+                }}
+                className="absolute inset-0 bg-gradient-to-r from-transparent via-[#ededed]/[0.16] to-transparent"
+              />
+            </span>
+          </div>
+          <span className="h-2.5 w-10 shrink-0 rounded-[4px] bg-[#ededed]/[0.05]" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Inspired by transitions.dev (`github.com/Jakubantalik/transitions.dev`):
+ * Animated command-line skeleton bar with subtle wireframe pulse for indexing or command warmup states.
+ */
+export function CommandLineSkeleton({
+  prefix = '$',
+  text = 'Indexing repository symbols...',
+  className,
+}: {
+  prefix?: string;
+  text?: string;
+  className?: string;
+}): React.JSX.Element {
+  return (
+    <div
+      role="status"
+      className={cn(
+        'flex h-8 items-center gap-2 rounded-[8px] border border-dashed border-[#ededed]/[0.11] bg-[#141417] px-2.5 font-mono text-[11px] text-[#9c9ca4]',
+        className
+      )}
+    >
+      <span className="text-[#3b82f6]">{prefix}</span>
+      <span className="truncate">{text}</span>
+      <span className="relative ml-auto h-2 w-14 overflow-hidden rounded-full bg-[#ededed]/[0.08]">
+        <motion.span
+          aria-hidden="true"
+          initial={{ x: '-100%' }}
+          animate={{ x: '100%' }}
+          transition={{ duration: 1.3, repeat: Infinity, ease: [0.16, 1, 0.3, 1] }}
+          className="absolute inset-0 bg-gradient-to-r from-transparent via-[#3b82f6]/55 to-transparent"
+        />
+      </span>
+    </div>
+  );
+}
+
+export interface SearchClearInputProps
+  extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
+  value: string;
+  onChange: (value: string) => void;
+  onClear?: () => void;
+  shortcutHint?: string;
+  containerClassName?: string;
+}
+
+/**
+ * Search bar / command input pairing transitions.dev smooth blur-dissolve clear transition
+ * with aiforui.dev tactile focus geometry.
+ */
+export const SearchClearInput = React.forwardRef<HTMLInputElement, SearchClearInputProps>(
+  function SearchClearInput(
+    {
+      value,
+      onChange,
+      onClear,
+      shortcutHint,
+      containerClassName,
+      className,
+      placeholder = 'Search...',
+      ...props
+    },
+    ref
+  ): React.JSX.Element {
+    return (
+      <div className={cn('relative flex items-center', containerClassName)}>
+        <Search
+          size={13}
+          className="pointer-events-none absolute left-2.5 text-[#8e8e95]"
+        />
+        <input
+          ref={ref}
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className={cn(
+            'h-8 w-full rounded-[8px] border border-[#ededed]/[0.08] bg-[#111113] pl-8 pr-14 text-[12px] text-[#ededed] placeholder:text-[#8e8e95] transition-colors duration-150 focus:border-[#3b82f6]/55 focus:outline-none',
+            className
+          )}
+          {...props}
+        />
+        <div className="absolute right-2 flex items-center gap-1">
+          <AnimatePresence mode="wait" initial={false}>
+            {value.length > 0 ? (
+              <motion.button
+                key="clear"
+                type="button"
+                aria-label="Clear search"
+                initial={{ opacity: 0, scale: 0.75, filter: 'blur(4px)' }}
+                animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, scale: 0.75, filter: 'blur(4px)' }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                onClick={() => {
+                  onChange('');
+                  onClear?.();
+                }}
+                className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-[5px] bg-[#222226] text-[#a1a1a6] transition-colors hover:bg-[#2a2a30] hover:text-[#ededed]"
+              >
+                <X size={11} />
+              </motion.button>
+            ) : shortcutHint ? (
+              <motion.kbd
+                key="hint"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                transition={{ duration: 0.14 }}
+                className="pointer-events-none rounded-[4px] border border-[#ededed]/10 bg-[#19191c] px-1.5 py-0.5 font-mono text-[10px] text-[#8e8e95]"
+              >
+                {shortcutHint}
+              </motion.kbd>
+            ) : null}
+          </AnimatePresence>
+        </div>
+      </div>
+    );
+  }
+);

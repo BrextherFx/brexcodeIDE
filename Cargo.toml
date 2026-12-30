@@ -8,6 +8,7 @@ members = [
   "crates/git-engine",
   "crates/security",
   "crates/brexcode-core",
+  "crates/brexcode-agents",
 ]
 
 [workspace.package]
