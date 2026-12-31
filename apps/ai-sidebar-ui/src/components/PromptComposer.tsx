@@ -1,25 +1,32 @@
-import React, { useMemo, useState } from 'react';
-import { AtSign, DatabaseZap, FileCode2, GitBranch, Plus, Search, Slash, Sparkles, X } from 'lucide-react';
-import type { ActiveFileContext, InteractionMode, ModelConfig } from '@brexcode/shared-types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CommandLineSkeleton,
-  ModeSwitcher,
-  ModelSelector,
-  PlaceholdersAndVanishPrompt,
-  SearchClearInput,
-  SearchSkeletonRows,
-  StatefulButton,
-} from '@brexcode/ui-components';
-
-const SLASH_COMMANDS = [
-  { command: '/new', label: 'New task', hint: 'Clear timeline & start fresh', Icon: Plus },
-  { command: '/index', label: 'Index codebase', hint: 'Refresh semantic & lexical index', Icon: DatabaseZap },
-  { command: '/diff', label: 'Explain diff', hint: 'Summarize local git changes', Icon: GitBranch },
-  { command: '/review', label: 'Code review', hint: 'Check diff for bugs & security', Icon: Search },
-  { command: '/commit', label: 'Commit message', hint: 'Draft Conventional Commit', Icon: Sparkles },
-] as const;
+  ArrowUp,
+  Check,
+  ChevronDown,
+  Cpu,
+  DatabaseZap,
+  FileCode2,
+  Hand,
+  MessageSquare,
+  Paperclip,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Slash,
+  Sparkles,
+  Square,
+  Wrench,
+  X,
+} from 'lucide-react';
+import type {
+  ActiveFileContext,
+  AutoApproveConfig,
+  InteractionMode,
+  ModelConfig,
+} from '@brexcode/shared-types';
 
 export interface PromptComposerProps {
+  variant?: 'sidebar' | 'studio';
   mode: InteractionMode;
   onModeChange: (mode: InteractionMode) => void;
   models: ModelConfig[];
@@ -33,16 +40,38 @@ export interface PromptComposerProps {
   isRunning: boolean;
   activeFile: ActiveFileContext | null;
   attachedFiles: string[];
-  onAttachedFilesChange: React.Dispatch<React.SetStateAction<string[]>>;
+  onAttachedFilesChange: (files: string[]) => void;
   workspaceFiles: string[];
   showFilePicker: boolean;
   onOpenFilePicker: () => void;
   onCloseFilePicker: () => void;
-  onIndexWorkspace: () => Promise<void>;
-  onRunSlashCommand: (cmd: string) => void;
+  onIndexWorkspace: () => void;
+  onRunSlashCommand?: (command: string) => void;
+  autoApprove?: AutoApproveConfig;
+  onChangeAutoApprove?: (next: AutoApproveConfig) => void;
+  onOpenModels?: () => void;
 }
 
+const MODES: { id: InteractionMode; label: string; hint: string }[] = [
+  { id: 'ask', label: 'Ask', hint: 'Questions & codebase answers' },
+  { id: 'edit', label: 'Edit', hint: 'Targeted code modifications' },
+  { id: 'agent', label: 'Agent', hint: 'Autonomous tools, files & tests' },
+];
+
+const SLASH_COMMANDS: { cmd: string; label: string }[] = [
+  { cmd: '/index', label: 'Rebuild semantic & AST workspace index' },
+  { cmd: '/diff', label: 'Explain current git diff' },
+  { cmd: '/review', label: 'Run AI code review on workspace changes' },
+  { cmd: '/new', label: 'Start fresh task session' },
+  { cmd: '/models', label: 'Open Model & Credential settings' },
+];
+
+const LOCAL_PROVIDERS = new Set(['lmstudio', 'ollama', 'openai-compatible']);
+
+type StudioMenuKind = 'none' | 'plus' | 'mode' | 'model' | 'approval';
+
 export const PromptComposer = React.memo(function PromptComposer({
+  variant = 'sidebar',
   mode,
   onModeChange,
   models,
@@ -63,262 +92,697 @@ export const PromptComposer = React.memo(function PromptComposer({
   onCloseFilePicker,
   onIndexWorkspace,
   onRunSlashCommand,
+  autoApprove,
+  onChangeAutoApprove,
+  onOpenModels,
 }: PromptComposerProps): React.JSX.Element {
-  const [fileQuery, setFileQuery] = useState('');
-  const [activeMenuIndex, setActiveMenuIndex] = useState(0);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [mentionFilter, setMentionFilter] = useState('');
+  const [showSlashMenu, setShowSlashMenu] = useState(false);
+  const [openMenu, setOpenMenu] = useState<StudioMenuKind>('none');
 
-  const slashMatch = useMemo(() => {
-    const trimmed = prompt.trimStart();
-    if (!trimmed.startsWith('/') || trimmed.includes(' ')) return null;
-    const q = trimmed.toLowerCase();
-    const list = SLASH_COMMANDS.filter((c) => c.command.startsWith(q));
-    return list.length > 0 ? list : null;
+  const visibleModels = useMemo(() => {
+    const filtered = localOnlyMode
+      ? models.filter((m) => LOCAL_PROVIDERS.has(m.provider))
+      : models;
+    return filtered.length > 0 ? filtered : models;
+  }, [models, localOnlyMode]);
+
+  const selectedModel = useMemo(
+    () => visibleModels.find((m) => m.id === selectedModelId) ?? visibleModels[0],
+    [visibleModels, selectedModelId]
+  );
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }, [prompt]);
 
-  const atMatch = useMemo(() => {
-    const m = prompt.match(/(?:^|\s)@([^\s@]*)$/);
-    return m ? m[1] ?? '' : null;
-  }, [prompt]);
-
-  const effectiveFileSearch = showFilePicker ? fileQuery : atMatch ?? '';
-
-  const filteredFiles = useMemo(() => {
-    const q = effectiveFileSearch.trim().toLowerCase();
-    const pool = q
-      ? workspaceFiles.filter((f) => f.toLowerCase().includes(q))
-      : workspaceFiles;
-    return pool.slice(0, 12);
-  }, [effectiveFileSearch, workspaceFiles]);
-
-  const attachFile = (relPath: string): void => {
-    onAttachedFilesChange((prev) => (prev.includes(relPath) ? prev : [...prev, relPath]));
-    if (atMatch !== null) {
-      onPromptChange(prompt.replace(/(?:^|\s)@([^\s@]*)$/, ' ').trimStart());
-    }
-    onCloseFilePicker();
-    setFileQuery('');
-  };
-
-  const handlePromptChange = (next: string): void => {
-    onPromptChange(next);
-    if (/(?:^|\s)@[^\s@]*$/.test(next) && workspaceFiles.length === 0) {
-      onOpenFilePicker();
-    }
-    setActiveMenuIndex(0);
-  };
-
-  const handleKeyDownCapture = (e: React.KeyboardEvent<HTMLDivElement>): void => {
-    if (slashMatch && slashMatch.length > 0) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        e.stopPropagation();
-        setActiveMenuIndex((i) => (i + 1) % slashMatch.length);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        e.stopPropagation();
-        setActiveMenuIndex((i) => (i - 1 + slashMatch.length) % slashMatch.length);
-      } else if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        e.stopPropagation();
-        const picked = slashMatch[activeMenuIndex] ?? slashMatch[0];
-        if (picked) onRunSlashCommand(picked.command);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onPromptChange('');
+  useEffect(() => {
+    if (openMenu === 'none') return undefined;
+    const onMouseDown = (ev: MouseEvent): void => {
+      if (rootRef.current && !rootRef.current.contains(ev.target as Node)) {
+        setOpenMenu('none');
       }
+    };
+    window.addEventListener('mousedown', onMouseDown);
+    return () => window.removeEventListener('mousedown', onMouseDown);
+  }, [openMenu]);
+
+  const handleTextChange = (value: string): void => {
+    onPromptChange(value);
+    const mentionMatch = /(?:^|\s)@([^\s]*)$/.exec(value);
+    if (mentionMatch) {
+      setMentionFilter(mentionMatch[1] ?? '');
+      if (!showFilePicker) onOpenFilePicker();
+      setShowSlashMenu(false);
       return;
     }
-
-    if ((showFilePicker || atMatch !== null) && filteredFiles.length > 0) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        e.stopPropagation();
-        setActiveMenuIndex((i) => (i + 1) % filteredFiles.length);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        e.stopPropagation();
-        setActiveMenuIndex((i) => (i - 1 + filteredFiles.length) % filteredFiles.length);
-      } else if (e.key === 'Enter' && !e.shiftKey && atMatch !== null) {
-        e.preventDefault();
-        e.stopPropagation();
-        const picked = filteredFiles[activeMenuIndex] ?? filteredFiles[0];
-        if (picked) attachFile(picked);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onCloseFilePicker();
-      }
+    if (value.startsWith('/')) {
+      setShowSlashMenu(true);
+      if (showFilePicker) onCloseFilePicker();
+      return;
+    }
+    setShowSlashMenu(false);
+    if (showFilePicker && !value.includes('@')) {
+      setMentionFilter('');
     }
   };
 
-  return (
-    <div className="shrink-0 bg-[#161618] px-2.5 pb-2.5 pt-2" onKeyDownCapture={handleKeyDownCapture}>
-      {/* Context & Attachment Bar */}
-      <div className="mb-1.5 flex flex-wrap items-center gap-1">
-        <button
-          type="button"
-          onClick={() => (showFilePicker ? onCloseFilePicker() : onOpenFilePicker())}
-          title="Attach workspace file (@)"
-          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-[5px] border border-[#ededed]/[0.08] bg-[#19191c] px-1.5 text-[11px] text-[#a1a1a6] transition-colors hover:border-[#3b82f6]/40 hover:text-[#ededed]"
-        >
-          <AtSign size={11} />
-          <span>File</span>
-        </button>
+  const attachFile = (relPath: string): void => {
+    if (!attachedFiles.includes(relPath)) {
+      onAttachedFilesChange([...attachedFiles, relPath]);
+    }
+    const updated = prompt.replace(/(?:^|\s)@[^\s]*$/, (m) => (m.startsWith(' ') ? ' ' : ''));
+    if (updated !== prompt) onPromptChange(updated);
+    setMentionFilter('');
+    onCloseFilePicker();
+    textareaRef.current?.focus();
+  };
 
-        <button
-          type="button"
-          onClick={() => onPromptChange(prompt.startsWith('/') ? '' : '/')}
-          title="Quick slash commands (/)"
-          className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-[5px] border border-[#ededed]/[0.08] bg-[#19191c] px-1.5 text-[11px] text-[#a1a1a6] transition-colors hover:border-[#3b82f6]/40 hover:text-[#ededed]"
-        >
-          <Slash size={11} />
-          <span>Cmd</span>
-        </button>
+  const filteredFiles = useMemo(() => {
+    const q = mentionFilter.trim().toLowerCase();
+    const list = q
+      ? workspaceFiles.filter((f) => f.toLowerCase().includes(q))
+      : workspaceFiles;
+    return list.slice(0, 12);
+  }, [workspaceFiles, mentionFilter]);
 
-        {activeFile && (
-          <span
-            className="inline-flex max-w-[140px] items-center gap-1 rounded-[5px] bg-[#3b82f6]/12 px-1.5 py-0.5 font-mono text-[10px] text-[#93c5fd]"
-            title={`Active editor: ${activeFile.relativePath}`}
-          >
-            <FileCode2 size={10} className="shrink-0" />
-            <span className="truncate">{activeFile.relativePath}</span>
-          </span>
-        )}
+  const modeLabel = MODES.find((m) => m.id === mode)?.label ?? 'Agent';
 
-        {attachedFiles.map((file) => (
-          <button
-            key={file}
-            type="button"
-            onClick={() => onAttachedFilesChange((prev) => prev.filter((x) => x !== file))}
-            className="inline-flex max-w-[130px] cursor-pointer items-center gap-1 rounded-[5px] border border-[#ededed]/10 bg-[#222226] px-1.5 py-0.5 font-mono text-[10px] text-[#ededed] hover:border-[#e5484d]/40"
-            title={`Remove ${file}`}
-          >
-            <span className="truncate">@{file}</span>
-            <X size={10} className="shrink-0 text-[#85858b]" />
-          </button>
-        ))}
-      </div>
+  if (variant === 'studio') {
+    const canSend = prompt.trim().length > 0;
+    const toggleMenu = (target: StudioMenuKind): void => {
+      setOpenMenu((prev) => (prev === target ? 'none' : target));
+    };
 
-      {/* Inline Slash Command Menu */}
-      {slashMatch && (
-        <div
-          role="listbox"
-          aria-label="Slash commands"
-          className="mb-1.5 max-h-40 overflow-y-auto rounded-[8px] border border-[#ededed]/10 bg-[#19191c] p-1 shadow-lg"
-        >
-          {slashMatch.map(({ command, label, hint, Icon }, idx) => (
-            <button
-              key={command}
-              type="button"
-              onClick={() => onRunSlashCommand(command)}
-              className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[6px] px-2 py-1.5 text-left text-[11px] transition-colors ${
-                idx === activeMenuIndex
-                  ? 'bg-[#3b82f6]/15 text-[#ededed]'
-                  : 'text-[#a1a1a6] hover:bg-[#222226] hover:text-[#ededed]'
-              }`}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <Icon size={12} className="shrink-0 text-[#3b82f6]" />
-                <span className="font-mono font-medium text-[#ededed]">{command}</span>
-                <span className="truncate text-[#85858b]">{label}</span>
-              </span>
-              <span className="hidden truncate text-[10px] text-[#85858b] min-[320px]:inline">
-                {hint}
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
+    const setManualOrAuto = (enabled: boolean): void => {
+      if (!autoApprove || !onChangeAutoApprove) return;
+      onChangeAutoApprove({
+        ...autoApprove,
+        enabled,
+        readFiles: enabled ? true : autoApprove.readFiles,
+        editFiles: enabled,
+        executeSafeCommands: enabled,
+        useMcp: enabled,
+      });
+      setOpenMenu('none');
+    };
 
-      {/* Workspace @file Picker Popover */}
-      {(showFilePicker || atMatch !== null) && !slashMatch && (
-        <div className="mb-1.5 rounded-[10px] border border-[#ededed]/10 bg-[#19191c] p-1.5 shadow-lg">
-          {showFilePicker && (
-            <div className="mb-1.5 flex items-center gap-1">
-              <SearchClearInput
-                value={fileQuery}
-                onChange={(val) => {
-                  setFileQuery(val);
-                  setActiveMenuIndex(0);
-                }}
-                placeholder="Filter workspace files..."
-                containerClassName="flex-1 min-w-0"
-                className="h-7 font-mono text-[11px]"
-              />
+    return (
+      <div ref={rootRef} className="relative w-full">
+        {showFilePicker && (
+          <div className="mb-2 max-h-48 overflow-y-auto rounded-[12px] border border-white/[0.1] bg-[#222222] p-1.5 shadow-2xl">
+            <div className="mb-1 flex items-center justify-between px-2 py-0.5 text-[11px] text-[#8a8a8e]">
+              <span>Workspace files {mentionFilter ? `matching "${mentionFilter}"` : ''}</span>
               <button
                 type="button"
                 onClick={onCloseFilePicker}
-                aria-label="Close file picker"
-                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[6px] text-[#8e8e95] hover:bg-[#222226] hover:text-[#ededed]"
+                className="cursor-pointer rounded p-0.5 text-[#a3a3a3] hover:bg-white/[0.08] hover:text-[#ededed]"
               >
                 <X size={12} />
               </button>
             </div>
-          )}
-          <div className="max-h-36 space-y-0.5 overflow-y-auto">
             {filteredFiles.length === 0 ? (
-              workspaceFiles.length === 0 ? (
-                <div className="space-y-1">
-                  <CommandLineSkeleton prefix="@" text="Scanning workspace files..." className="h-7 text-[10px]" />
-                  <SearchSkeletonRows rows={3} compact label="Loading workspace files" />
-                </div>
-              ) : (
-                <div className="px-2 py-1.5 text-[11px] text-[#8e8e95]">No matching files</div>
-              )
+              <div className="px-2 py-2 text-[12px] text-[#8a8a8e]">No indexed files matched.</div>
             ) : (
-              filteredFiles.map((file, idx) => (
+              filteredFiles.map((file) => (
                 <button
                   key={file}
                   type="button"
                   onClick={() => attachFile(file)}
-                  className={`block w-full cursor-pointer truncate rounded-[5px] px-2 py-1 text-left font-mono text-[11px] transition-colors ${
-                    idx === activeMenuIndex
-                      ? 'bg-[#3b82f6]/15 text-[#ededed]'
-                      : 'text-[#a1a1a6] hover:bg-[#222226] hover:text-[#ededed]'
-                  }`}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2 py-1.5 text-left font-mono text-[12px] text-[#d4d4d4] hover:bg-white/[0.07] hover:text-[#ededed]"
                 >
-                  {file}
+                  <FileCode2 size={12} className="shrink-0 text-[#a3a3a3]" />
+                  <span className="truncate">{file}</span>
                 </button>
               ))
             )}
           </div>
+        )}
+
+        {showSlashMenu && (
+          <div className="mb-2 rounded-[12px] border border-white/[0.1] bg-[#222222] p-1.5 shadow-2xl">
+            {SLASH_COMMANDS.filter((item) =>
+              item.cmd.startsWith(prompt.trim().toLowerCase())
+            ).map((item) => (
+              <button
+                key={item.cmd}
+                type="button"
+                onClick={() => {
+                  setShowSlashMenu(false);
+                  if (onRunSlashCommand) {
+                    onRunSlashCommand(item.cmd);
+                  } else {
+                    onPromptChange(`${item.cmd} `);
+                  }
+                  textareaRef.current?.focus();
+                }}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[7px] px-2.5 py-1.5 text-left text-[12px] text-[#d4d4d4] hover:bg-white/[0.07] hover:text-[#ededed]"
+              >
+                <span className="font-mono font-medium text-[#ededed]">{item.cmd}</span>
+                <span className="truncate text-[#8a8a8e]">{item.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="rounded-[16px] border border-white/[0.1] bg-[#1f1f1f] px-3 pt-2.5 pb-2 shadow-[0_8px_32px_rgba(0,0,0,0.35)] transition-colors focus-within:border-white/[0.2]">
+          {attachedFiles.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {attachedFiles.map((file) => (
+                <span
+                  key={file}
+                  className="inline-flex max-w-[240px] items-center gap-1.5 rounded-[7px] border border-white/[0.08] bg-[#2b2b2b] px-2 py-0.5 font-mono text-[11px] text-[#d4d4d4]"
+                >
+                  <FileCode2 size={11} className="shrink-0 text-[#a3a3a3]" />
+                  <span className="truncate">{file}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${file}`}
+                    onClick={() =>
+                      onAttachedFilesChange(attachedFiles.filter((f) => f !== file))
+                    }
+                    className="cursor-pointer text-[#8a8a8e] hover:text-[#ededed]"
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <textarea
+            ref={textareaRef}
+            value={prompt}
+            rows={2}
+            onChange={(e) => handleTextChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Tab' && e.shiftKey) {
+                e.preventDefault();
+                const idx = MODES.findIndex((m) => m.id === mode);
+                const next = MODES[(idx + 1) % MODES.length];
+                if (next) onModeChange(next.id);
+                return;
+              }
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (!isRunning && prompt.trim().length > 0) {
+                  setShowSlashMenu(false);
+                  onSubmit();
+                }
+              } else if (e.key === 'Escape') {
+                setShowSlashMenu(false);
+                setOpenMenu('none');
+                onCloseFilePicker();
+              }
+            }}
+            placeholder="Send a message, @ to mention files, or / for commands..."
+            className="max-h-[180px] min-h-[48px] w-full resize-none bg-transparent px-1 py-0.5 text-[14px] leading-[1.5] text-[#ededed] placeholder-[#7c7c82] focus:outline-none"
+          />
+
+          <div className="relative mt-2 flex items-center justify-between gap-2">
+            {/* Left controls: + menu, Mode picker, Model picker */}
+            <div className="flex min-w-0 items-center gap-1">
+              {/* + Attach / Command menu */}
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Add context or action"
+                  onClick={() => toggleMenu('plus')}
+                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.04] text-[#b4b4b8] transition-colors hover:bg-white/[0.09] hover:text-[#ededed]"
+                >
+                  <Plus size={14} strokeWidth={1.9} />
+                </button>
+                {openMenu === 'plus' && (
+                  <div className="absolute bottom-9 left-0 z-40 w-52 rounded-[10px] border border-white/[0.1] bg-[#242424] p-1 shadow-2xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenu('none');
+                        onOpenFilePicker();
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12px] text-[#d4d4d4] hover:bg-white/[0.07] hover:text-[#ededed]"
+                    >
+                      <Paperclip size={13} className="text-[#a3a3a3]" />
+                      <span>Attach workspace file</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenu('none');
+                        onPromptChange('/');
+                        setShowSlashMenu(true);
+                        textareaRef.current?.focus();
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12px] text-[#d4d4d4] hover:bg-white/[0.07] hover:text-[#ededed]"
+                    >
+                      <Slash size={13} className="text-[#a3a3a3]" />
+                      <span>Slash command</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenMenu('none');
+                        onIndexWorkspace();
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12px] text-[#d4d4d4] hover:bg-white/[0.07] hover:text-[#ededed]"
+                    >
+                      <DatabaseZap size={13} className="text-[#a3a3a3]" />
+                      <span>Re-index workspace</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Mode picker */}
+              <div className="relative">
+                <button
+                  type="button"
+                  aria-label="Interaction mode"
+                  onClick={() => toggleMenu('mode')}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[7px] px-2 text-[12px] font-medium text-[#d4d4d4] transition-colors hover:bg-white/[0.07] hover:text-[#ededed]"
+                >
+                  {mode === 'ask' ? (
+                    <MessageSquare size={12} className="text-[#a3a3a3]" />
+                  ) : mode === 'edit' ? (
+                    <Pencil size={12} className="text-[#a3a3a3]" />
+                  ) : (
+                    <Wrench size={12} className="text-[#a3a3a3]" />
+                  )}
+                  <span>{modeLabel}</span>
+                  <ChevronDown size={11} className="text-[#8a8a8e]" />
+                </button>
+                {openMenu === 'mode' && (
+                  <div className="absolute bottom-9 left-0 z-40 w-56 rounded-[10px] border border-white/[0.1] bg-[#242424] p-1 shadow-2xl">
+                    {MODES.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          onModeChange(m.id);
+                          setOpenMenu('none');
+                        }}
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left hover:bg-white/[0.07]"
+                      >
+                        <span>
+                          <span className="block text-[12px] font-medium text-[#ededed]">
+                            {m.label}
+                          </span>
+                          <span className="block text-[11px] text-[#8a8a8e]">{m.hint}</span>
+                        </span>
+                        {mode === m.id && <Check size={13} className="shrink-0 text-[#ededed]" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Model selector dropdown */}
+              <div className="relative min-w-0">
+                <button
+                  type="button"
+                  aria-label="Select model"
+                  onClick={() => toggleMenu('model')}
+                  className="inline-flex h-7 max-w-[230px] cursor-pointer items-center gap-1.5 rounded-[7px] px-2 text-[12px] text-[#d4d4d4] transition-colors hover:bg-white/[0.07] hover:text-[#ededed]"
+                >
+                  <Cpu size={12} className="shrink-0 text-[#a3a3a3]" />
+                  <span className="truncate">{selectedModel?.name ?? 'Select model'}</span>
+                  <ChevronDown size={11} className="shrink-0 text-[#8a8a8e]" />
+                </button>
+                {openMenu === 'model' && (
+                  <div className="absolute bottom-9 left-0 z-40 w-72 rounded-[10px] border border-white/[0.1] bg-[#242424] p-1 shadow-2xl">
+                    <div className="max-h-60 overflow-y-auto">
+                      {visibleModels.map((m) => {
+                        const isSelected = m.id === (selectedModel?.id ?? selectedModelId);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              onSelectModel(m.id);
+                              setOpenMenu('none');
+                            }}
+                            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left hover:bg-white/[0.07]"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate text-[12px] font-medium text-[#ededed]">
+                                {m.name}
+                              </span>
+                              <span className="block truncate text-[10px] text-[#8a8a8e]">
+                                {m.provider} · {Math.round(m.contextWindow / 1024)}k ctx
+                              </span>
+                            </span>
+                            {isSelected && <Check size={13} className="shrink-0 text-[#ededed]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {onOpenModels && (
+                      <div className="mt-1 border-t border-white/[0.08] pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenu('none');
+                            onOpenModels();
+                          }}
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12px] text-[#a3a3a3] hover:bg-white/[0.07] hover:text-[#ededed]"
+                        >
+                          <Sparkles size={12} />
+                          <span>Configure local server & keys...</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right controls: Manual/Auto approval dropdown + Circular Send */}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {autoApprove && onChangeAutoApprove && (
+                <div className="relative">
+                  <button
+                    type="button"
+                    aria-label="Approval policy"
+                    onClick={() => toggleMenu('approval')}
+                    className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[7px] px-2 text-[12px] text-[#b4b4b8] transition-colors hover:bg-white/[0.07] hover:text-[#ededed]"
+                  >
+                    {autoApprove.enabled ? (
+                      <ShieldCheck size={12} className="text-[#4cc38a]" />
+                    ) : (
+                      <Hand size={12} className="text-[#a3a3a3]" />
+                    )}
+                    <span>{autoApprove.enabled ? 'Auto' : 'Manual'}</span>
+                    <ChevronDown size={11} className="text-[#8a8a8e]" />
+                  </button>
+                  {openMenu === 'approval' && (
+                    <div className="absolute right-0 bottom-9 z-40 w-60 rounded-[10px] border border-white/[0.1] bg-[#242424] p-1 shadow-2xl">
+                      <button
+                        type="button"
+                        onClick={() => setManualOrAuto(false)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left hover:bg-white/[0.07]"
+                      >
+                        <span>
+                          <span className="block text-[12px] font-medium text-[#ededed]">
+                            Manual
+                          </span>
+                          <span className="block text-[11px] text-[#8a8a8e]">
+                            Ask before edits and commands
+                          </span>
+                        </span>
+                        {!autoApprove.enabled && <Check size={13} className="text-[#ededed]" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setManualOrAuto(true)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left hover:bg-white/[0.07]"
+                      >
+                        <span>
+                          <span className="block text-[12px] font-medium text-[#ededed]">
+                            Auto
+                          </span>
+                          <span className="block text-[11px] text-[#8a8a8e]">
+                            Approve file edits & safe runs
+                          </span>
+                        </span>
+                        {autoApprove.enabled && <Check size={13} className="text-[#4cc38a]" />}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {isRunning ? (
+                <button
+                  type="button"
+                  onClick={onStop}
+                  aria-label="Stop"
+                  title="Stop task"
+                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[#e5484d]/20 text-[#fca5a5] transition-colors hover:bg-[#e5484d]/30"
+                >
+                  <Square size={11} fill="currentColor" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canSend}
+                  onClick={() => {
+                    setShowSlashMenu(false);
+                    onSubmit();
+                  }}
+                  aria-label="Send"
+                  title="Send prompt (Enter)"
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                    canSend
+                      ? 'cursor-pointer bg-[#ededed] text-[#111111] hover:bg-white'
+                      : 'cursor-not-allowed bg-[#333333] text-[#7c7c82]'
+                  }`}
+                >
+                  <ArrowUp size={15} strokeWidth={2.2} />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // IDE sidebar variant (compact, preserves role="tab" & IDE buttons)
+  const localModels = visibleModels.filter((m) => LOCAL_PROVIDERS.has(m.provider));
+  const cloudModels = visibleModels.filter((m) => !LOCAL_PROVIDERS.has(m.provider));
+
+  return (
+    <div className="shrink-0 border-t border-white/[0.08] bg-[#161616] px-2.5 pb-2.5 pt-2">
+      {showFilePicker && (
+        <div className="mb-2 max-h-40 overflow-y-auto rounded-[8px] border border-white/[0.1] bg-[#1f1f1f] p-1 shadow-xl">
+          <div className="mb-1 flex items-center justify-between px-1.5 text-[10px] text-[#8a8a8e]">
+            <span>Attach file {mentionFilter ? `("${mentionFilter}")` : ''}</span>
+            <button
+              type="button"
+              onClick={onCloseFilePicker}
+              className="cursor-pointer rounded px-1 text-[#a3a3a3] hover:bg-white/[0.07] hover:text-[#ededed]"
+            >
+              Close
+            </button>
+          </div>
+          {filteredFiles.length === 0 ? (
+            <div className="px-2 py-1.5 text-[11px] text-[#8a8a8e]">No indexed files matched.</div>
+          ) : (
+            filteredFiles.map((file) => (
+              <button
+                key={file}
+                type="button"
+                onClick={() => attachFile(file)}
+                className="flex w-full cursor-pointer items-center gap-1.5 rounded px-1.5 py-1 text-left font-mono text-[11px] text-[#d4d4d4] hover:bg-white/[0.07] hover:text-[#ededed]"
+              >
+                <FileCode2 size={11} className="shrink-0 text-[#a3a3a3]" />
+                <span className="truncate">{file}</span>
+              </button>
+            ))
+          )}
         </div>
       )}
 
-      {/* Aceternity Vanish Prompt */}
-      <PlaceholdersAndVanishPrompt
-        value={prompt}
-        onChange={handlePromptChange}
-        onSubmit={onSubmit}
-        onStop={onStop}
-        isRunning={isRunning}
-        placeholders={[
-          'Plan, edit, or run commands...',
-          'Use @file to attach code context...',
-          'Type / for index, diff, review...',
-        ]}
-        actionButton={
-          <StatefulButton
-            title="Re-index codebase"
-            onClick={onIndexWorkspace}
-            className="h-7 px-2 text-[11px]"
-          >
-            Re-index
-          </StatefulButton>
-        }
-      />
+      {showSlashMenu && (
+        <div className="mb-2 rounded-[8px] border border-white/[0.1] bg-[#1f1f1f] p-1 shadow-xl">
+          {SLASH_COMMANDS.filter((item) => item.cmd.startsWith(prompt.trim().toLowerCase())).map(
+            (item) => (
+              <button
+                key={item.cmd}
+                type="button"
+                onClick={() => {
+                  setShowSlashMenu(false);
+                  if (onRunSlashCommand) {
+                    onRunSlashCommand(item.cmd);
+                  } else {
+                    onPromptChange(`${item.cmd} `);
+                  }
+                  textareaRef.current?.focus();
+                }}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded px-2 py-1 text-left text-[11px] text-[#d4d4d4] hover:bg-white/[0.07]"
+              >
+                <span className="font-mono font-medium text-[#ededed]">{item.cmd}</span>
+                <span className="truncate text-[#8a8a8e]">{item.label}</span>
+              </button>
+            )
+          )}
+        </div>
+      )}
 
-      {/* Cline-style compact bottom Mode + Model Bar */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
-        <ModeSwitcher mode={mode} onChange={onModeChange} />
-        <div className="min-w-0 flex-1 basis-[110px]">
-          <ModelSelector
-            models={models}
-            selectedModelId={selectedModelId}
-            localOnlyMode={localOnlyMode}
-            onSelect={onSelectModel}
-          />
+      {attachedFiles.length > 0 && (
+        <div className="mb-1.5 flex flex-wrap gap-1">
+          {attachedFiles.map((file) => (
+            <span
+              key={file}
+              className="inline-flex max-w-full items-center gap-1 rounded-[5px] border border-white/[0.08] bg-[#1f1f1f] px-1.5 py-0.5 font-mono text-[10px] text-[#d4d4d4]"
+            >
+              <FileCode2 size={10} className="shrink-0 text-[#a3a3a3]" />
+              <span className="truncate">{file}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${file}`}
+                onClick={() => onAttachedFilesChange(attachedFiles.filter((f) => f !== file))}
+                className="cursor-pointer text-[#8a8a8e] hover:text-[#ededed]"
+              >
+                <X size={10} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="mb-1.5 flex items-center justify-between gap-1.5">
+        <div
+          role="tablist"
+          aria-label="Interaction mode"
+          className="inline-flex shrink-0 items-center rounded-[7px] border border-white/[0.08] bg-[#111111] p-0.5"
+        >
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={mode === m.id}
+              onClick={() => onModeChange(m.id)}
+              title={m.hint}
+              className={`cursor-pointer rounded-[5px] px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                mode === m.id
+                  ? 'bg-[#ededed] text-[#111111]'
+                  : 'text-[#8a8a8e] hover:text-[#d4d4d4]'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        <select
+          aria-label="Select model"
+          value={selectedModel?.id ?? selectedModelId}
+          onChange={(e) => onSelectModel(e.target.value)}
+          className="h-6 min-w-0 flex-1 cursor-pointer truncate rounded-[6px] border border-white/[0.08] bg-[#1f1f1f] px-1.5 text-[11px] text-[#d4d4d4] focus:border-white/[0.2] focus:outline-none"
+        >
+          {localModels.length > 0 && (
+            <optgroup label="Local Models">
+              {localModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({m.provider})
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {cloudModels.length > 0 && (
+            <optgroup label="Cloud Models">
+              {cloudModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({m.provider})
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+      </div>
+
+      <div className="rounded-[12px] border border-white/[0.1] bg-[#1f1f1f] p-2 transition-colors focus-within:border-white/[0.2]">
+        <textarea
+          ref={textareaRef}
+          value={prompt}
+          rows={2}
+          onChange={(e) => handleTextChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Tab' && e.shiftKey) {
+              e.preventDefault();
+              const idx = MODES.findIndex((m) => m.id === mode);
+              const next = MODES[(idx + 1) % MODES.length];
+              if (next) onModeChange(next.id);
+              return;
+            }
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              if (!isRunning && prompt.trim().length > 0) {
+                setShowSlashMenu(false);
+                onSubmit();
+              }
+            } else if (e.key === 'Escape') {
+              setShowSlashMenu(false);
+              onCloseFilePicker();
+            }
+          }}
+          placeholder={
+            activeFile
+              ? `Ask or instruct (${activeFile.relativePath.split(/[\\/]/).pop()})...`
+              : 'Send a message, @ to mention files, or / for commands...'
+          }
+          className="max-h-[160px] min-h-[42px] w-full resize-none bg-transparent text-[13px] leading-[1.45] text-[#ededed] placeholder-[#7c7c82] focus:outline-none"
+        />
+
+        <div className="mt-1.5 flex items-center justify-between gap-1">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onOpenFilePicker}
+              title="Attach workspace file (@)"
+              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[11px] text-[#a3a3a3] transition-colors hover:bg-white/[0.06] hover:text-[#ededed]"
+            >
+              <Paperclip size={11} />
+              <span>@File</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onPromptChange('/');
+                setShowSlashMenu(true);
+                textareaRef.current?.focus();
+              }}
+              title="Insert slash command (/)"
+              className="inline-flex h-6 cursor-pointer items-center gap-0.5 rounded px-1.5 text-[11px] text-[#a3a3a3] transition-colors hover:bg-white/[0.06] hover:text-[#ededed]"
+            >
+              <Slash size={11} />
+              <span>Cmd</span>
+            </button>
+            <button
+              type="button"
+              onClick={onIndexWorkspace}
+              title="Rebuild codebase index"
+              className="inline-flex h-6 cursor-pointer items-center gap-1 rounded px-1.5 text-[11px] text-[#a3a3a3] transition-colors hover:bg-white/[0.06] hover:text-[#ededed]"
+            >
+              <DatabaseZap size={11} />
+              <span className="hidden min-[300px]:inline">Index</span>
+            </button>
+          </div>
+
+          {isRunning ? (
+            <button
+              type="button"
+              onClick={onStop}
+              aria-label="Stop"
+              className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[#e5484d]/20 text-[#fca5a5] transition-colors hover:bg-[#e5484d]/30"
+            >
+              <Square size={11} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={prompt.trim().length === 0}
+              onClick={() => {
+                setShowSlashMenu(false);
+                onSubmit();
+              }}
+              aria-label="Send"
+              className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors ${
+                prompt.trim().length > 0
+                  ? 'cursor-pointer bg-[#ededed] text-[#111111] hover:bg-white'
+                  : 'cursor-not-allowed bg-[#333333] text-[#7c7c82]'
+              }`}
+            >
+              <ArrowUp size={14} strokeWidth={2.2} />
+            </button>
+          )}
         </div>
       </div>
     </div>

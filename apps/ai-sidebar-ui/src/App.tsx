@@ -20,7 +20,7 @@ export function App(): React.JSX.Element {
 
   if (c.viewMode === 'models') {
     return (
-      <div className="flex min-h-screen items-center justify-center overflow-y-auto bg-[#111113] p-5 text-[#ededed] antialiased">
+      <div className="flex min-h-screen items-center justify-center overflow-y-auto bg-[#111111] p-5 text-[#d4d4d4] antialiased">
         <div className="w-full max-w-4xl">
           <SettingsCenterPanel
             layout="wide"
@@ -55,7 +55,7 @@ export function App(): React.JSX.Element {
   const isRunning = c.taskStatus === 'running';
 
   return (
-    <div className="flex h-screen flex-col overflow-x-hidden bg-[#111113] text-[#ededed] antialiased">
+    <div className="flex h-screen flex-col overflow-x-hidden bg-[#111111] text-[#d4d4d4] antialiased">
       <HeaderBar
         localOnlyMode={c.localOnlyMode}
         taskStatus={c.taskStatus}

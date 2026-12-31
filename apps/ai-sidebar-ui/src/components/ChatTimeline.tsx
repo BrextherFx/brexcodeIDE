@@ -70,8 +70,8 @@ const TimelineRow = React.memo(function TimelineRow({
   switch (item.kind) {
     case 'user':
       return (
-        <div className="rounded-[10px] border border-[#ededed]/[0.08] bg-[#19191c] px-3 py-2.5 text-[13px] text-[#ededed] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
-          <div className="mb-1 flex items-center justify-between text-[10px] font-medium uppercase tracking-wide text-[#85858b]">
+        <div className="rounded-[12px] border border-white/[0.09] bg-[#1f1f1f] px-3.5 py-2.5 text-[13px] text-[#ededed]">
+          <div className="mb-1 flex items-center justify-between text-[10px] font-medium uppercase tracking-wide text-[#8a8a8e]">
             <span>Task</span>
             {item.attachedFiles && item.attachedFiles.length > 0 && (
               <span className="font-mono text-[#60a5fa]">
@@ -146,8 +146,8 @@ const TimelineRow = React.memo(function TimelineRow({
 
     case 'assistant':
       return (
-        <div className="group rounded-[10px] border border-[#ededed]/[0.06] bg-[#161618] px-3 py-2.5 text-[13px] text-[#ededed]">
-          <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] text-[#85858b]">
+        <div className="group rounded-[12px] border border-white/[0.07] bg-[#181818] px-3.5 py-2.5 text-[13px] text-[#ededed]">
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] text-[#8a8a8e]">
             <div className="flex items-center gap-1.5">
               <span className="font-mono font-medium text-[#a1a1a6]">BrexCode</span>
               {item.streaming && (

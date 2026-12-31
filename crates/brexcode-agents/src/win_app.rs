@@ -305,7 +305,7 @@ fn create_main_window(
             .map_err(|e| format!("GetModuleHandleW failed: {e}"))?
             .into();
         let class_name = w!("BrexCodeAgentsWindow");
-        let bg_brush = CreateSolidBrush(windows::Win32::Foundation::COLORREF(0x0013_1111));
+        let bg_brush = CreateSolidBrush(windows::Win32::Foundation::COLORREF(0x000E_0E0E));
 
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wnd_proc),
@@ -504,9 +504,9 @@ fn attach_webview(
             .cast::<ICoreWebView2Controller2>()?
             .SetDefaultBackgroundColor(COREWEBVIEW2_COLOR {
                 A: 255,
-                R: 0x11,
-                G: 0x11,
-                B: 0x13,
+                R: 0x0E,
+                G: 0x0E,
+                B: 0x0E,
             });
         let mut rect = RECT::default();
         let _ = GetClientRect(state.hwnd, &mut rect);

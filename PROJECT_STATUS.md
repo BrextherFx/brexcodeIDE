@@ -1,6 +1,6 @@
 # BrexCode AI — Project Status & Audit
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 Status taxonomy (strict):
 - **Planned**: Designed or requested in specification; no implementation exists yet.
@@ -20,9 +20,9 @@ Status taxonomy (strict):
 | **Bun & Zig** | `Bun 1.4.5`, `Zig 0.17.1` | Extension host runtime (`bootstrap-exthost.js`) and `libghostty-vt` terminal build |
 | **Rust** | `rustc 1.100.0` / `cargo 1.100.0` (`x86_64-pc-windows-msvc`) | Builds `crates/*` (`brexcode-core.exe`, `brexcode-agents.exe`) and `upstream/rscode/native` GPUI workbench |
 | **Visual Studio** | `18\BuildTools` (`18.9.0`), WinSDK `10.0.26100.0` | Built native GPUI binary + `@vscode/spdlog` (`spdlog.node` via `/p:SpectreMitigation=false`) |
-| **Inno Setup & 7-Zip** | `Inno Setup 6` (`ISCC.exe`), `7z.exe` | Builds `release/BrexCode-0.2.1-win32-x64-Setup.exe` and `release/BrexCode-0.2.1-win32-x64-portable.zip` |
+| **Inno Setup & 7-Zip** | `Inno Setup 6` (`ISCC.exe`), `7z.exe` | Builds `release/BrexCode-0.2.2-win32-x64-Setup.exe` and `release/BrexCode-0.2.2-win32-x64-portable.zip` |
 | **Linux Packaging** | Configured for GitHub Actions (`ubuntu-24.04`) | Defined in `.github/workflows/release.yml` and `docs/BUILD_LINUX.md` (not run natively on Windows host) |
-| **GitHub Remote** | `https://github.com/BrextherFx/brexcodeIDE.git` | `main` branch (`v0.2.1`) |
+| **GitHub Remote** | `https://github.com/BrextherFx/brexcodeIDE.git` | `main` branch (`v0.2.2`) |
 
 ---
 

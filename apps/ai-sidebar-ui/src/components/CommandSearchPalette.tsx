@@ -212,9 +212,9 @@ export const CommandSearchPalette = React.memo(function CommandSearchPalette({
               onClose();
             }
           }}
-          className="w-full max-w-xl overflow-hidden rounded-[14px] border border-[#ededed]/[0.12] bg-[#141417]/95 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+          className="w-full max-w-xl overflow-hidden rounded-[14px] border border-white/[0.12] bg-[#181818]/98 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
         >
-          <div className="border-b border-[#ededed]/[0.07] p-2.5">
+          <div className="border-b border-white/[0.08] p-2.5">
             <SearchClearInput
               ref={inputRef}
               value={query}
@@ -224,7 +224,7 @@ export const CommandSearchPalette = React.memo(function CommandSearchPalette({
               }}
               placeholder="Search workspace files or run a command..."
               shortcutHint="ESC"
-              className="h-9 border-0 bg-[#0e0e11] text-[13px]"
+              className="h-9 border-0 bg-[#111111] text-[13px]"
             />
           </div>
 
@@ -256,8 +256,8 @@ export const CommandSearchPalette = React.memo(function CommandSearchPalette({
                     }}
                     className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 text-left transition-colors ${
                       idx === activeIndex
-                        ? 'bg-[#3b82f6]/15 text-[#ededed]'
-                        : 'text-[#c4c4ca] hover:bg-[#19191d]'
+                        ? 'bg-white/[0.09] text-[#ededed]'
+                        : 'text-[#d4d4d4] hover:bg-white/[0.05]'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">

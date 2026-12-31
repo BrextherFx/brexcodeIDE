@@ -21,6 +21,10 @@
   <img src="resources/icons/brexcode-1024.png" alt="BrexCode 乙 Emblem" width="96" />
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/brexcode-agents.png" alt="BrexCode Agents desktop launcher" width="90%" />
+</p>
+
 ## Downloads
 
 Prebuilt binaries are published on [GitHub Releases](https://github.com/BrextherFx/brexcodeIDE/releases):
@@ -85,7 +89,7 @@ cargo test --workspace
 
 ```powershell
 # Build Windows Setup Installer (.exe) and Portable (.zip) into release/
-.\scripts\package-release-win.ps1 -Version "0.2.1"
+.\scripts\package-release-win.ps1 -Version "0.2.2"
 ```
 
 See [docs/BUILD_WINDOWS.md](docs/BUILD_WINDOWS.md) and [docs/BUILD_LINUX.md](docs/BUILD_LINUX.md) for platform build requirements and CI release workflows.

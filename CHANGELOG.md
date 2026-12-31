@@ -2,6 +2,14 @@
 
 All notable changes to BrexCode are documented in this file.
 
+## [0.2.2] - 2026-12-31
+
+### Changed
+- **Minimalist BrexCode Agents Desktop Shell & Composer**:
+  - Redesigned `AgentStudioView` around a calm `#0e0e0e` left session rail (`New session`, `Search`, `Saved`, workspace filter, and sticky bottom `Models` + settings controls) paired with a framed `#111111` rounded inset workspace card and subtle Aceternity `DotBackground`.
+  - Simplified the launcher to pure `乙` badge, workspace-aware `"What should we work on?"` headline without extra clutter text, workspace selector pill, unified `#1f1f1f` `16px`-radius `PromptComposer` (`+` context menu, `Ask`/`Edit`/`Agent` mode picker, model switcher, `Manual`/`Auto` approval toggle, and circular `Send` button), and four quick launcher actions (`Terminal`, `Files`, `Git Diff`, `Open IDE`).
+  - Synchronized native Win32/WebView2 canvas background (`#0e0e0e`) in `crates/brexcode-agents/src/win_app.rs` and refined `CommandSearchPalette` and `ChatTimeline` dark matte tokens (`#111111` / `#181818` / `#1f1f1f`).
+
 ## [0.2.1] - 2026-12-30
 
 ### Added
